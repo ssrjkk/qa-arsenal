@@ -501,29 +501,26 @@
         <h2>Проверки, которые видно в действии</h2>
         <p class="sec-sub">В репозитории есть модульные проверки контрактов: они выполняются локально и не требуют учётных данных внешних систем. Ниже — иллюстрация такого прогона.</p>
         <div class="demo-note">
-          Демо-заглушка: воспроизводит формат вывода, не подключаясь к hh.ru, guap.ru и amoCRM.
+          Браузер показывает пример вывода. Он не запускает команды, не обращается к внешним системам и не измеряет результат тестов.
         </div>
         <div class="demo-cta">
-          <button class="btn btn-primary" id="demo-run" type="button">Прогнать демо</button>
+          <button class="btn btn-primary" id="demo-run" type="button" aria-controls="demo-term">Показать пример</button>
         </div>
+        <p id="demo-status" class="term-cap" role="status"></p>
       </div>
       <div class="reveal">
         <div class="term" id="demo-term">
           <div class="term-head">
-            <span>qa-arsenal — локальный прогон</span>
-            <span>mode: unit</span>
+            <span>qa-arsenal — пример команды</span>
+            <span>mode: demo</span>
           </div>
-          <div class="term-body" aria-live="polite">
-<span class="tline"><span class="t-prompt">$</span> pytest targets/ -m unit</span>
-<span class="tline t-dim"># модульные проверки · без учётных данных внешних систем</span>
-<span class="tline">targets/hh/test_contracts.py     ............   [ 32%]</span>
-<span class="tline">targets/guap/test_contracts.py   .......        [ 51%]</span>
-<span class="tline">targets/amo/test_contracts.py   ..........      [ 78%]</span>
-<span class="tline">targets/registry/test_targets.py ........       [100%]</span>
-<span class="tline t-ok">37 passed · 0 failed · внешние системы отключены</span>
+          <div class="term-body">
+<span class="tline"><span class="t-prompt">$</span> cd hh/api</span>
+<span class="tline"><span class="t-prompt">$</span> python -m pytest -q tests/unit/test_config.py</span>
+<span class="tline t-dim"># Локальные проверки настроек; браузер эту команду не выполняет.</span>
           </div>
         </div>
-        <p class="term-cap">Формат вывода — как в реальном прогоне модульных проверок репозитория.</p>
+        <p class="term-cap">Команда для локального запуска из репозитория с установленными зависимостями. Число тестов и их статус определяет pytest.</p>
       </div>
     </div>
   </section>
@@ -578,7 +575,11 @@
     }
   }
   var runBtn = document.getElementById('demo-run');
-  if (runBtn) runBtn.addEventListener('click', playTerminal);
+  var demoStatus = document.getElementById('demo-status');
+  if (runBtn) runBtn.addEventListener('click', function () {
+    playTerminal();
+    if (demoStatus) demoStatus.textContent = 'Пример показан. Тесты не запускались.';
+  });
 
   if (!hasGsap || reduce) return;
 
