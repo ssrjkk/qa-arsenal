@@ -28,7 +28,8 @@ const isEmail = (value) => {
 const users = new Map();
 const sessions = new Map();
 const lists = new Map();
-app.get('/mock-client.js', (_req, res) => res.sendFile('mock-client.js', { root: __dirname }));
+const clientScript = require('node:fs').readFileSync(require('node:path').join(__dirname, 'mock-client.js'), 'utf8');
+app.get('/mock-client.js', (_req, res) => res.type('application/javascript').send(clientScript));
 app.use(['/todos', '/api/todos'], (req, res, next) => {
   const token = req.headers.authorization?.split(' ')[1];
   const cookie = req.headers.cookie?.match(/(?:^|; *)todoList=([a-f0-9-]+)/)?.[1];
