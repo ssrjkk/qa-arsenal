@@ -232,4 +232,5 @@ app.delete('/api/users/:id', (req, res) => {
 });
 
 const PORT = 3000;
-app.listen(PORT, () => console.log(`Mock server running on http://localhost:${PORT}`));
+const server = app.listen(PORT, () => console.log(`Mock server running on http://localhost:${PORT}`));
+process.once('SIGTERM', () => server.close());
