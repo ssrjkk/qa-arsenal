@@ -1,25 +1,25 @@
-version: '3.8'
-
 services:
   mock-server:
-    image: node:20-alpine
-    working_dir: /app
-    command: node mock-server.js
-    ports:
-      - "3000:3000"
-    volumes:
-      - .:/app
-
+    build:
+      context: .
+      target: mock
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 4s
+      retries: 20
   tests:
-    build: .
+    build:
+      context: .
+      target: tests
     depends_on:
-      - mock-server
+      mock-server:
+        condition: service_healthy
     environment:
-      - CI=true
-      - BASE_URL=http://mock-server:3000
-      - API_BASE_URL=http://mock-server:3000
-      - BROWSERS=chromium
-    command: npm test
+      BASE_URL: http://mock-server:3000
+      API_BASE_URL: http://mock-server:3000
+      BROWSERS: chromium
+      PLAYWRIGHT_HTML_OPEN: never
     volumes:
       - ./test-results:/app/test-results
       - ./playwright-report:/app/playwright-report

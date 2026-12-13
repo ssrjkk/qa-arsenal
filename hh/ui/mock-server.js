@@ -4,8 +4,8 @@ const { v4: uuidv4 } = require('uuid');
 const app = express();
 app.use(express.json());
 
-// Значения из запроса попадают в HTML-шаблон: без экранирования название
-// задачи с тегом вида `<img onerror=…>` исполняется в браузере теста.
+// Р—РЅР°С‡РµРЅРёСЏ РёР· Р·Р°РїСЂРѕСЃР° РїРѕРїР°РґР°СЋС‚ РІ HTML-С€Р°Р±Р»РѕРЅ: Р±РµР· СЌРєСЂР°РЅРёСЂРѕРІР°РЅРёСЏ РЅР°Р·РІР°РЅРёРµ
+// Р·Р°РґР°С‡Рё СЃ С‚РµРіРѕРј РІРёРґР° `<img onerror=вЂ¦>` РёСЃРїРѕР»РЅСЏРµС‚СЃСЏ РІ Р±СЂР°СѓР·РµСЂРµ С‚РµСЃС‚Р°.
 const escapeHtml = (value) =>
   String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -14,9 +14,9 @@ const escapeHtml = (value) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-// Почту разбираем вручную: регулярка вида [^\s@]+@[^\s@]+\.[^\s@]+ на длинном
-// входе из повторяющихся символов даёт квадратичное число возвратов, а запросы
-// сюда приходят из браузера.
+// РџРѕС‡С‚Сѓ СЂР°Р·Р±РёСЂР°РµРј РІСЂСѓС‡РЅСѓСЋ: СЂРµРіСѓР»СЏСЂРєР° РІРёРґР° [^\s@]+@[^\s@]+\.[^\s@]+ РЅР° РґР»РёРЅРЅРѕРј
+// РІС…РѕРґРµ РёР· РїРѕРІС‚РѕСЂСЏСЋС‰РёС…СЃСЏ СЃРёРјРІРѕР»РѕРІ РґР°С‘С‚ РєРІР°РґСЂР°С‚РёС‡РЅРѕРµ С‡РёСЃР»Рѕ РІРѕР·РІСЂР°С‚РѕРІ, Р° Р·Р°РїСЂРѕСЃС‹
+// СЃСЋРґР° РїСЂРёС…РѕРґСЏС‚ РёР· Р±СЂР°СѓР·РµСЂР°.
 const isEmail = (value) => {
   const at = value.lastIndexOf('@');
   if (at <= 0 || at !== value.indexOf('@') || at === value.length - 1) return false;
@@ -26,8 +26,22 @@ const isEmail = (value) => {
 };
 
 const users = new Map();
-const todos = new Map();
-let authToken = null;
+const sessions = new Map();
+const lists = new Map();
+const clientScript = require('node:fs').readFileSync(require('node:path').join(__dirname, 'mock-client.js'), 'utf8');
+app.get('/mock-client.js', (_req, res) => res.type('application/javascript').send(clientScript));
+app.use(['/todos', '/api/todos'], (req, res, next) => {
+  const token = req.headers.authorization?.split(' ')[1];
+  const cookie = req.headers.cookie?.match(/(?:^|; *)todoList=([a-f0-9-]+)/)?.[1];
+  let key = sessions.get(token)?.id || cookie;
+  if (!key) {
+    key = uuidv4();
+    res.cookie('todoList', key, { httpOnly: true, sameSite: 'strict' });
+  }
+  if (!lists.has(key)) lists.set(key, new Map());
+  req.todos = lists.get(key);
+  next();
+});
 
 // HTML pages for UI tests
 const loginHTML = `
@@ -42,6 +56,7 @@ const loginHTML = `
   </form>
   <a href="/register">Register</a>
   <div class="error-message" style="display:none"></div>
+<script src="/mock-client.js"></script>
 </body>
 </html>`;
 
@@ -60,6 +75,7 @@ const registerHTML = `
   <a href="/login">Login</a>
   <div class="error-message" style="display:none"></div>
   <div class="success-message" style="display:none"></div>
+<script src="/mock-client.js"></script>
 </body>
 </html>`;
 
@@ -75,7 +91,7 @@ const todosHTML = (todos = []) => `
       <div class="todo-item" data-id="${escapeHtml(t.id)}">
         <input type="checkbox" name="completed" ${t.completed ? 'checked' : ''} />
         <span>${escapeHtml(t.title)}</span>
-        <button class="delete">×</button>
+        <button class="delete">Г—</button>
       </div>
     `).join('')}
   </div>
@@ -87,12 +103,13 @@ const todosHTML = (todos = []) => `
   <button class="clear-completed">Clear completed</button>
   <div class="todo-count">${todos.length} items left</div>
   <div class="empty-state" style="display:${todos.length === 0 ? 'block' : 'none'}">No todos</div>
+<script src="/mock-client.js"></script>
 </body>
 </html>`;
 
 app.get('/login', (req, res) => res.send(loginHTML));
 app.get('/register', (req, res) => res.send(registerHTML));
-app.get('/todos', (req, res) => res.send(todosHTML(Array.from(todos.values()))));
+app.get('/todos', (req, res) => res.send(todosHTML(Array.from(req.todos.values()))));
 app.get('/', (req, res) => res.send('<html><body><a href="/login">Login</a> | <a href="/todos">Todos</a></body></html>'));
 
 app.post('/api/auth/register', (req, res) => {
@@ -112,7 +129,7 @@ app.post('/api/auth/register', (req, res) => {
   const user = { id: uuidv4(), email, name, password };
   users.set(email, user);
   const token = uuidv4();
-  authToken = token;
+  sessions.set(token, { id: user.id, email: user.email, name: user.name });
   res.status(201).json({ token, user: { id: user.id, email: user.email, name: user.name } });
 });
 
@@ -123,7 +140,7 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(401).json({ message: 'Invalid credentials' });
   }
   const token = uuidv4();
-  authToken = token;
+  sessions.set(token, { id: user.id, email: user.email, name: user.name });
   res.json({ token, user: { id: user.id, email: user.email, name: user.name } });
 });
 
@@ -132,11 +149,13 @@ app.get('/api/auth/me', (req, res) => {
   if (!authHeader || !authHeader.startsWith('Bearer ') || !authHeader.includes(' ')) {
     return res.status(401).json({ message: 'Unauthorized' });
   }
-  res.json({ id: '1', email: 'test@test.com', name: 'Test User' });
+  const user = sessions.get(authHeader.slice(7));
+  if (!user) return res.status(401).json({ message: 'Unauthorized' });
+  res.json(user);
 });
 
 app.get('/api/todos', (req, res) => {
-  res.json({ todos: Array.from(todos.values()), total: todos.size, page: 1, limit: 10 });
+  res.json({ todos: Array.from(req.todos.values()), total: req.todos.size, page: 1, limit: 10 });
 });
 
 app.post('/api/todos', (req, res) => {
@@ -145,38 +164,38 @@ app.post('/api/todos', (req, res) => {
     return res.status(400).json({ message: 'Title is required' });
   }
   const todo = { id: uuidv4(), title, completed, userId: '1', createdAt: new Date().toISOString() };
-  todos.set(todo.id, todo);
+  req.todos.set(todo.id, todo);
   res.status(201).json(todo);
 });
 
 app.patch('/api/todos/:id', (req, res) => {
   const { id } = req.params;
-  const todo = todos.get(id);
+  const todo = req.todos.get(id);
   if (!todo) {
     return res.status(404).json({ message: 'Todo not found' });
   }
   const updated = { ...todo, ...req.body, updatedAt: new Date().toISOString() };
-  todos.set(id, updated);
+  req.todos.set(id, updated);
   res.json(updated);
 });
 
 app.delete('/api/todos/:id', (req, res) => {
   const { id } = req.params;
-  if (!todos.has(id)) {
+  if (!req.todos.has(id)) {
     return res.status(404).json({ message: 'Todo not found' });
   }
-  todos.delete(id);
+  req.todos.delete(id);
   res.status(204).send();
 });
 
 app.post('/api/todos/:id/toggle', (req, res) => {
   const { id } = req.params;
-  const todo = todos.get(id);
+  const todo = req.todos.get(id);
   if (!todo) {
     return res.status(404).json({ message: 'Todo not found' });
   }
   todo.completed = !todo.completed;
-  todos.set(id, todo);
+  req.todos.set(id, todo);
   res.json(todo);
 });
 

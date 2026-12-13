@@ -2,6 +2,14 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './src',
+  webServer: process.env.BASE_URL
+    ? undefined
+    : {
+        command: 'node mock-server.js',
+        url: 'http://127.0.0.1:3000/health',
+        reuseExistingServer: false,
+        timeout: 30000,
+      },
   // Unit tests run under vitest, not Playwright.
   testIgnore: ['**/unit/**'],
   fullyParallel: true,

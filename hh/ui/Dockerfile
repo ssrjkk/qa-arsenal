@@ -1,20 +1,14 @@
-FROM mcr.microsoft.com/playwright:v1.42.0-bookworm-slim
-
+FROM node:24-bookworm-slim AS dependencies
 WORKDIR /app
-
-RUN apt-get update && apt-get install -y \
-    git \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY package*.json ./
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 
+FROM dependencies AS mock
+COPY mock-server.js mock-client.js ./
+CMD ["node", "mock-server.js"]
+
+FROM dependencies AS tests
+RUN npx playwright install --with-deps chromium
 COPY . .
-
-RUN npx playwright install --with-deps
-
-ENV NODE_ENV=production
 ENV CI=true
-
 CMD ["npm", "test"]
