@@ -31,6 +31,7 @@ export class TodosPage extends BasePage {
   async addTodo(title: string): Promise<void> {
     await this.page.fill(this.todoInput, title);
     await this.page.press(this.todoInput, 'Enter');
+    await this.page.getByText(title, { exact: true }).first().waitFor();
   }
 
   async addMultipleTodos(titles: string[]): Promise<void> {
@@ -40,13 +41,13 @@ export class TodosPage extends BasePage {
   }
 
   async getTodoItems(): Promise<TodoItem[]> {
-    const items = await this.page.locator(this.todoItem).all();
-    const result: TodoItem[] = [];
-    for (const item of items) {
-      const text = await item.textContent();
-      result.push({ id: '', title: text || '', completed: false });
-    }
-    return result;
+    return this.page.locator(this.todoItem).evaluateAll((rows) =>
+      rows.map((row) => ({
+        id: row.getAttribute('data-id') ?? '',
+        title: row.querySelector('span')?.textContent ?? '',
+        completed: row.querySelector<HTMLInputElement>('input[type=checkbox]')?.checked ?? false,
+      })),
+    );
   }
 
   async getTodoCount(): Promise<number> {
@@ -60,22 +61,16 @@ export class TodosPage extends BasePage {
   }
 
   async toggleTodo(todoTitle: string): Promise<void> {
-    await this.page.evaluate((title: string) => {
-      const items = Array.from(document.querySelectorAll('.todo-item'));
-      for (const item of items) {
-        if (item.textContent?.includes(title)) {
-          const checkbox = item.querySelector('input[type="checkbox"]') as HTMLInputElement;
-          if (checkbox) checkbox.checked = !checkbox.checked;
-          break;
-        }
-      }
-    }, todoTitle);
+    const row = this.page.locator(this.todoItem).filter({ hasText: todoTitle }).first();
+    const checkbox = row.getByRole('checkbox');
+    await checkbox.click();
+    await row.locator('input:enabled').waitFor();
   }
 
   async deleteTodo(todoTitle: string): Promise<void> {
     const item = this.page.locator(this.todoItem).filter({ hasText: todoTitle }).first();
     const deleteBtn = item.locator('button.delete');
-    await deleteBtn.click().catch(() => {});
+    await deleteBtn.click();
   }
 
   async editTodo(oldTitle: string, newTitle: string): Promise<void> {
@@ -105,26 +100,18 @@ export class TodosPage extends BasePage {
 
   async isTodoVisible(todoTitle: string): Promise<boolean> {
     const item = this.page.locator(this.todoItem).filter({ hasText: todoTitle });
-    return (await item.count()) > 0;
+    return item.first().isVisible();
   }
 
   async isEmptyStateVisible(): Promise<boolean> {
-    const el = this.page.locator(this.emptyState);
-    const style = await el.getAttribute('style');
-    return style !== null && !style.includes('display:none');
+    return this.page.locator(this.emptyState).isVisible();
   }
 
   async waitForTodosLoaded(): Promise<void> {
-    await this.page.waitForSelector(this.todoList, { state: 'visible' }).catch(() => {});
+    await this.page.locator(this.todoList).waitFor({ state: 'attached' });
   }
 
   async getVisibleTodos(): Promise<string[]> {
-    const items = await this.page.locator(this.todoItem).all();
-    const titles: string[] = [];
-    for (const item of items) {
-      const text = await item.textContent();
-      if (text) titles.push(text);
-    }
-    return titles;
+    return this.page.locator('.todo-item:visible span').allTextContents();
   }
 }

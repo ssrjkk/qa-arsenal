@@ -27,6 +27,7 @@ uiTest.describe('UI: Auth', () => {
 
     await registerPage.navigate();
     await registerPage.register(user.name, user.email, user.password);
+    await expect(registerPage.page.locator('.success-message')).toHaveText('Registered');
   });
 
   uiTest(
@@ -36,16 +37,18 @@ uiTest.describe('UI: Auth', () => {
 
       await registerPage.navigate();
       await registerPage.register(user.name, user.email, user.password);
-      await registerPage.page.waitForTimeout(500);
+      await expect(registerPage.page.locator('.success-message')).toHaveText('Registered');
 
       await loginPage.navigate();
       await loginPage.login(user.email, user.password);
+      await expect(loginPage.page).toHaveURL(/\/todos$/);
     },
   );
 
   uiTest('@regression should show error for invalid credentials @e2e', async ({ loginPage }) => {
     await loginPage.navigate();
     await loginPage.login('invalid@test.com', 'wrongpassword');
+    await expect(loginPage.page.locator('.error-message')).toHaveText('Invalid credentials');
   });
 
   uiTest('@regression should navigate to register page @e2e', async ({ loginPage }) => {
@@ -62,6 +65,8 @@ uiTest.describe('UI: Todos', () => {
     const todo = DataFactory.generateTodo();
 
     await todosPage.addTodo(todo.title);
+    await todosPage.page.reload();
+    await expect(todosPage.page.getByText(todo.title, { exact: true })).toBeVisible();
   });
 
   uiTest('@smoke should add multiple todos @e2e', async ({ todosPage }) => {
@@ -71,6 +76,7 @@ uiTest.describe('UI: Todos', () => {
     for (const todo of todos) {
       await todosPage.addTodo(todo.title);
     }
+    await expect(todosPage.page.locator('.todo-item')).toHaveCount(3);
   });
 
   uiTest('@regression should toggle todo completion @e2e', async ({ todosPage }) => {
@@ -79,6 +85,8 @@ uiTest.describe('UI: Todos', () => {
 
     await todosPage.addTodo(todo.title);
     await todosPage.toggleTodo(todo.title);
+    await todosPage.page.reload();
+    await expect(todosPage.page.getByRole('checkbox')).toBeChecked();
   });
 
   uiTest('@regression should delete todo @e2e', async ({ todosPage }) => {
@@ -87,6 +95,7 @@ uiTest.describe('UI: Todos', () => {
 
     await todosPage.addTodo(todo.title);
     await todosPage.deleteTodo(todo.title);
+    await expect(todosPage.page.locator('.todo-item')).toHaveCount(0);
   });
 
   uiTest('@regression should filter todos @e2e', async ({ todosPage }) => {
@@ -100,7 +109,10 @@ uiTest.describe('UI: Todos', () => {
     await todosPage.toggleTodo(todo2.title);
 
     await todosPage.filterCompletedTodos();
+    const visible = todosPage.page.locator('.todo-item:visible span');
+    await expect(visible).toHaveText([todo2.title]);
     await todosPage.filterActiveTodos();
+    await expect(visible).toHaveText([todo1.title]);
   });
 
   uiTest('@regression should clear completed todos @e2e', async ({ todosPage }) => {
@@ -111,6 +123,7 @@ uiTest.describe('UI: Todos', () => {
     await todosPage.toggleTodo(todo.title);
 
     await todosPage.clearCompletedTodos();
+    await expect(todosPage.page.locator('.todo-item')).toHaveCount(0);
   });
 });
 

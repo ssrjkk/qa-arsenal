@@ -1,99 +1,38 @@
-# hh/ui — hh.ru UI tests
+# hh/ui — тесты регистрации, входа и списков задач
 
-![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue?logo=typescript&logoColor=white)
-![Playwright](https://img.shields.io/badge/Playwright-1.42-green?logo=playwright&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-20.x-brightgreen?logo=node.js&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-ready-blue?logo=docker&logoColor=white)
-![CI](https://github.com/ssrjkk/qa-arsenal/actions/workflows/ci.yml/badge.svg)
-![License](https://img.shields.io/badge/license-MIT-yellow)
+Проект проверяет HTTP API и формы в Chromium на локальном тестовом сервере Express. Данные живут в памяти процесса. Для запуска не нужны учётная запись hh.ru и доступ к сайту.
 
-## Stack
+## Запуск из каталога hh/ui
 
-- Playwright 1.42
-- TypeScript 5.3
-- Node.js 20
-
-## Opportunities
-- Многослойная архитектура
-Чёткое разделение: API layer <-> Page Objects <-> Tests <-> Fixtures
-- UI <-> API валидация
-Создание через UI -> проверка через API -> подтверждение в интерфейсе
-- Стабильные ожидания
-Auto-wait Playwright + кастомные retry-логики для нестабильных интеграций
-- Параллельное выполнение
-Запуск до 4 воркеров, ускорение регресса с 4ч до ~30 мин
-- Type-safe код
-Полная типизация через TypeScript 5.3 + интерфейсы в src/types/
-- Data Factory
-Генерация тестовых данных с учётом бизнес-правил
-- HTML + Allure отчёты
-Детальная визуализация результатов, скриншоты, видео, логи
-- CI/CD ready
-GitHub Actions: автозапуск на PR, smoke на push, публикация артефактов
-- Docker-first подход
-Изолированное окружение, воспроизводимость на любой ОС
-
-## Structure
-
-```
-src/
-├── api/                  # API layer
-│   ├── base.api.ts       # Base class with request wrapper
-│   ├── auth.api.ts       # Auth endpoints
-│   ├── users.api.ts      # Users endpoints
-│   ├── todos.api.ts      # Todos endpoints
-│   └── api.factory.ts
-├── pages/                # Page Objects
-│   ├── base.page.ts
-│   ├── login.page.ts
-│   ├── register.page.ts
-│   └── todos.page.ts
-├── fixtures/             # Playwright fixtures
-├── helpers/              # Logger, validators
-├── data/                 # DataFactory for test data
-├── types/                # TypeScript interfaces
-└── tests/
-    ├── api/              # API tests
-    └── ui/               # UI tests
-```
-
-## Run
+Используйте Node.js 24, как в CI. Для установки пакетов и браузера нужен интернет.
 
 ```bash
-npm install
-npx playwright install chromium
-
-# Start mock server
-node mock-server.js
-
-# Run tests
+npm ci
+npm run test:unit
+npm run typecheck
+npm run lint
+npx playwright install --with-deps chromium
 npm test
-npm run test:smoke
-npm run test:regression
-npm run test:report
 ```
 
-## Test Tags
+Playwright запускает `mock-server.js`, ждёт успешного ответа `/health` и завершает процесс после тестов. Освободите порт 3000 перед запуском. Если вы уже подняли свой тестовый сервер, передайте его адрес через `BASE_URL`. Для отдельного API можно задать `API_BASE_URL`.
 
-- `@smoke` - Critical smoke tests
-- `@regression` - Full regression suite
-- `@api` - API tests
-- `@e2e` - UI tests
-- `@critical` - Must pass in CI
+## Запуск в Docker
 
-## CI/CD
-
-GitHub Actions workflow runs on every push to main/develop.
-
-## Docker
+Из этого же каталога выполните команду
 
 ```bash
 npm run docker:compose
 ```
 
-## Contacts
+Если Node.js на хосте не установлен, используйте `docker compose up --build --exit-code-from tests`. Compose собирает два сервиса и запускает тесты во внутренней сети без публикации портов. Итоговый код возврата берётся у сервиса `tests`. После просмотра отчёта выполните `docker compose down`.
 
-- Telegram: @ssrjkk
-- Email: ray013lefe@gmail.com
-- GitHub: https://github.com/ssrjkk
+## Что проверяется
 
+- 48 модульных тестов Vitest проверяют вспомогательные функции и API-клиент.
+- 25 сценариев Playwright покрывают 15 проверок API и 10 проверок интерфейса. Отдельные группы запускаются командами `npm run test:api` и `npm run test:smoke`.
+- GitHub Actions запускает проверку типов, ESLint, аудит зависимостей, модульные тесты и Playwright при открытии PR и обновлении main.
+
+HTML-отчёт доступен через `npm run test:report` после запуска Playwright. Результаты сохраняются в `playwright-report/` и `test-results/`.
+
+[GitHub](https://github.com/ssrjkk) · [Telegram](https://t.me/ssrjkk) · [Email](mailto:ray013lefe@gmail.com)

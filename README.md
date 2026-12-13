@@ -57,7 +57,7 @@ value on top:
 | Target | Platform | Coverage | Stack |
 |--------|----------|----------|-------|
 | `hh/api` | hh.ru | REST API, contracts, security, performance | Python 3.12, pytest, Pydantic v2, requests |
-| `hh/ui` | hh.ru | E2E UI | TypeScript, Playwright, Page Object Model |
+| `hh/ui` | local Express app | UI + API | TypeScript, Playwright, Page Object Model |
 | `guap/python` | guap.ru | API, UI, load, SQL | Python, pytest, Selenium, k6 |
 | `guap/go` | guap.ru | API, SQL tasks | Go 1.21 |
 | `amocrm` | amoCRM | API, DB, Kafka, load, UI, cross-browser | Python, pytest, Playwright, Locust, Selenium Grid |
@@ -66,7 +66,7 @@ value on top:
 qa-arsenal/
 ├── hh/                      # hh.ru (headhunter)
 │   ├── api/                 #   REST API tests   — Python/pytest (101: 74 unit + 27 integration)
-│   └── ui/                  #   E2E UI tests     — TypeScript/Playwright + vitest unit (54)
+│   └── ui/                  #   E2E UI tests     — TypeScript/Playwright + vitest unit (73)
 ├── guap/                    # guap.ru
 │   ├── python/              #   API + UI + load + SQL — Python/pytest (69: 39 unit + 30 integration)
 │   └── go/                  #   API tests + SQL tasks — Go (62: 22 unit + 40 integration)
@@ -78,7 +78,7 @@ qa-arsenal/
 | Target | Tests | Hermetic in CI | Maturity |
 |--------|------:|---------------:|----------|
 | `hh/api` | 101 (74 unit + 27 integration) | 74 unit + contract | mature — layered architecture, mocks, validation |
-| `hh/ui` | 54 (48 unit + 6 E2E) | 48 unit + typecheck + lint | growing — E2E runs against a live/mock app |
+| `hh/ui` | 73 (48 unit + 25 Playwright) | 48 unit + 25 Playwright + typecheck + lint | local mock in CI |
 | `guap/python` | 69 (39 unit + 30 integration) | 39 unit | working |
 | `guap/go` | 62 (22 unit + 40 integration) | 22 unit + build + vet | working |
 | `amocrm` | 275 (59 unit + 216 integration) | 59 unit | mature — largest, multi-pipeline (API/DB/Kafka/UI/load) |
@@ -90,8 +90,7 @@ qa-arsenal/
   integration suites pass; run `make test` locally with a real `.env` for that.
 - **No coverage gate** — some targets carry coverage config, but the monorepo does not enforce a
   coverage threshold on merges.
-- **`hh/ui` is the thinnest E2E target** — 6 E2E specs only; unit tests, typecheck and lint run
-  in CI, but no automated browser run is in the pipeline.
+- **`hh/ui`** checks authentication and task lists against a local mock server. The suite does not exercise the live hh.ru website.
 - **Code style differs between targets** — each was built independently with its own stack and
   conventions. The monorepo standardizes the *interface* (Makefile, CI, README), not the internals.
 - **`amocrm` is heavy** — the biggest suite; a full local run needs PostgreSQL, Kafka, Selenium
@@ -110,7 +109,7 @@ make check
 
 # individual targets
 make test-hh-api      # hh.ru REST API
-make test-hh-ui       # hh.ru E2E UI
+make test-hh-ui       # Playwright (UI + API)
 make test-guap-py     # guap.ru Python
 make test-guap-go     # guap.ru Go
 make test-amocrm      # amoCRM
@@ -151,7 +150,7 @@ needs real credentials:
 | job | what runs |
 |-----|-----------|
 | `hh/api` | 74 unit + contract tests (coverage measured) |
-| `hh/ui` | 48 unit tests (`vitest run`) + typecheck + lint |
+| `hh/ui` | 48 unit tests (`vitest run`) + 25 Playwright + typecheck + lint |
 | `guap/python` | 39 unit tests (coverage measured) + `pytest --collect-only` |
 | `guap/go` | `go build ./...` + `go vet ./...` + `go test ./unit/...` |
 | `amocrm` | 59 unit tests (coverage measured) + `pytest --collect-only` |

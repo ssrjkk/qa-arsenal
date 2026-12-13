@@ -51,7 +51,7 @@
 | Таргет | Площадка | Покрытие | Стек |
 |--------|----------|----------|------|
 | `hh/api` | hh.ru | REST API, контракты, безопасность, производительность | Python 3.12, pytest, Pydantic v2, requests |
-| `hh/ui` | hh.ru | E2E UI | TypeScript, Playwright, Page Object Model |
+| `hh/ui` | локальный стенд Express | UI + API | TypeScript, Playwright, Page Object Model |
 | `guap/python` | guap.ru | API, UI, load, SQL | Python, pytest, Selenium, k6 |
 | `guap/go` | guap.ru | API, SQL-задачи | Go 1.21 |
 | `amocrm` | amoCRM | API, БД, Kafka, load, UI, кроссбраузер | Python, pytest, Playwright, Locust, Selenium Grid |
@@ -60,7 +60,7 @@
 qa-arsenal/
 ├── hh/                      # hh.ru (headhunter)
 │   ├── api/                 #   REST API тесты   — Python/pytest (101: 74 unit + 27 integration)
-│   └── ui/                  #   E2E UI тесты     — TypeScript/Playwright + vitest unit (54)
+│   └── ui/                  #   E2E UI тесты     — TypeScript/Playwright + vitest unit (73)
 ├── guap/                    # guap.ru
 │   ├── python/              #   API + UI + load + SQL — Python/pytest (69: 39 unit + 30 integration)
 │   └── go/                  #   API тесты + SQL-задачи — Go (62: 22 unit + 40 integration)
@@ -72,7 +72,7 @@ qa-arsenal/
 | Таргет | Тестов | Hermetic в CI | Зрелость |
 |--------|-------:|--------------:|----------|
 | `hh/api` | 101 (74 unit + 27 integration) | 74 unit + контракты | зрелый — слоистая архитектура, моки, валидация |
-| `hh/ui` | 54 (48 unit + 6 E2E) | 48 unit + typecheck + lint | растёт — E2E против живого/mock-приложения |
+| `hh/ui` | 73 (48 unit + 25 Playwright) | 48 unit + 25 Playwright + typecheck + lint | в CI используется локальный сервер |
 | `guap/python` | 69 (39 unit + 30 integration) | 39 unit | рабочий |
 | `guap/go` | 62 (22 unit + 40 integration) | 22 unit + build + vet | рабочий |
 | `amocrm` | 275 (59 unit + 216 integration) | 59 unit | зрелый — крупнейший, мульти-пайплайн (API/БД/Kafka/UI/load) |
@@ -84,8 +84,7 @@ qa-arsenal/
   что интеграционные наборы проходят; запускайте `make test` локально с реальным `.env`.
 - **Нет гейта по покрытию** — у части таргетов есть конфиг coverage, но моно-репо не блокирует
   мержи по порогу покрытия.
-- **`hh/ui` — самый тонкий таргет по E2E** — всего 6 E2E-спецификаций; unit-тесты,
-  typecheck и lint идут в CI, но автоматического браузерного прогона нет.
+- **`hh/ui`** проверяет регистрацию, вход и списки задач на локальном тестовом сервере. Реальный сайт hh.ru в этих тестах не участвует.
 - **Стиль кода различается между таргетами** — каждый строился независимо со своим стеком и
   конвенциями. Моно-репо стандартизует *интерфейс* (Makefile, CI, README), но не внутренности.
 - **`amocrm` тяжёлый** — крупнейший набор; полный локальный запуск требует PostgreSQL, Kafka,
@@ -104,7 +103,7 @@ make check
 
 # отдельные таргеты
 make test-hh-api      # hh.ru REST API
-make test-hh-ui       # hh.ru E2E UI
+make test-hh-ui       # Playwright (UI + API)
 make test-guap-py     # guap.ru Python
 make test-guap-go     # guap.ru Go
 make test-amocrm      # amoCRM
@@ -145,7 +144,7 @@ cd amocrm && pip install -r requirements.txt && pytest
 | Джоба | Что выполняется |
 |-------|-----------------|
 | `hh/api` | 74 unit + контрактные тесты (замер coverage) |
-| `hh/ui` | 48 unit-тестов (`vitest run`) + typecheck + lint |
+| `hh/ui` | 48 unit-тестов (`vitest run`) + 25 Playwright + typecheck + lint |
 | `guap/python` | 39 unit-тестов (замер coverage) + `pytest --collect-only` |
 | `guap/go` | `go build ./...` + `go vet ./...` + `go test ./unit/...` |
 | `amocrm` | 59 unit-тестов (замер coverage) + `pytest --collect-only` |
