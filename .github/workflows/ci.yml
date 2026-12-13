@@ -36,7 +36,8 @@ jobs:
 
   hh-ui:
     name: hh/ui — unit, types, lint and Playwright
-    runs-on: ubuntu-latest
+    # The locked Playwright browser build supports 24.04, not 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
