@@ -50,7 +50,7 @@
 
 | Таргет | Площадка | Покрытие | Стек |
 |--------|----------|----------|------|
-| `hh/api` | hh.ru | REST API, контракты, безопасность, производительность | Python 3.12, pytest, Pydantic v2, requests |
+| `hh/api` | внешний API | REST API, контракты, безопасность, производительность | Python 3.12, pytest, Pydantic v2, requests |
 | `hh/ui` | локальный стенд Express | UI + API | TypeScript, Playwright, Page Object Model |
 | `guap/python` | guap.ru | API, UI, load, SQL | Python, pytest, Selenium, k6 |
 | `guap/go` | guap.ru | API, SQL-задачи | Go 1.21 |
@@ -58,7 +58,7 @@
 
 ```
 qa-arsenal/
-├── hh/                      # hh.ru (headhunter)
+├── hh/                      # внешний API, без чужого кабинета
 │   ├── api/                 #   REST API тесты   — Python/pytest (101: 74 unit + 27 integration)
 │   └── ui/                  #   E2E UI тесты     — TypeScript/Playwright + vitest unit (73)
 ├── guap/                    # guap.ru
@@ -84,7 +84,7 @@ qa-arsenal/
   что интеграционные наборы проходят; запускайте `make test` локально с реальным `.env`.
 - **Нет гейта по покрытию** — у части таргетов есть конфиг coverage, но моно-репо не блокирует
   мержи по порогу покрытия.
-- **`hh/ui`** проверяет регистрацию, вход и списки задач на локальном тестовом сервере. Реальный сайт hh.ru в этих тестах не участвует.
+- **`hh/ui`** проверяет регистрацию, вход и списки задач на локальном тестовом сервере. Чужой кабинет эти тесты не открывают и заявки не отправляют.
 - **Стиль кода различается между таргетами** — каждый строился независимо со своим стеком и
   конвенциями. Моно-репо стандартизует *интерфейс* (Makefile, CI, README), но не внутренности.
 - **`amocrm` тяжёлый** — крупнейший набор; полный локальный запуск требует PostgreSQL, Kafka,
@@ -102,7 +102,7 @@ make test
 make check
 
 # отдельные таргеты
-make test-hh-api      # hh.ru REST API
+make test-hh-api      # внешний API
 make test-hh-ui       # Playwright (UI + API)
 make test-guap-py     # guap.ru Python
 make test-guap-go     # guap.ru Go
@@ -115,10 +115,10 @@ make deps
 Без `make`:
 
 ```sh
-# hh.ru API (Python)
+# внешний API (Python)
 cd hh/api && pip install -r requirements.txt && pytest
 
-# hh.ru UI (Playwright)
+# UI на локальном стенде (Playwright)
 cd hh/ui && npm ci && npx playwright install --with-deps chromium && npm test
 
 # guap.ru (Go)
@@ -149,7 +149,7 @@ cd amocrm && pip install -r requirements.txt && pytest
 | `guap/go` | `go build ./...` + `go vet ./...` + `go test ./unit/...` |
 | `amocrm` | 59 unit-тестов (замер coverage) + `pytest --collect-only` |
 
-Живые интеграционные тесты (реальные API hh.ru / guap.ru / amoCRM, Playwright против
+Живые вызовы чужих кабинетов в обычный прогон не входят. Playwright идёт против
 работающего приложения) требуют credentials из `.env` и запускаются **локально** (`make test`)
 или по расписанию с секретами. В CI без credentials они исключаются, поэтому пайплайн остаётся
 зелёным и сигнализирует только о реальных проблемах.

@@ -56,7 +56,7 @@ value on top:
 
 | Target | Platform | Coverage | Stack |
 |--------|----------|----------|-------|
-| `hh/api` | hh.ru | REST API, contracts, security, performance | Python 3.12, pytest, Pydantic v2, requests |
+| `hh/api` | external API | REST API, contracts, security, performance | Python 3.12, pytest, Pydantic v2, requests |
 | `hh/ui` | local Express app | UI + API | TypeScript, Playwright, Page Object Model |
 | `guap/python` | guap.ru | API, UI, load, SQL | Python, pytest, Selenium, k6 |
 | `guap/go` | guap.ru | API, SQL tasks | Go 1.21 |
@@ -64,7 +64,7 @@ value on top:
 
 ```
 qa-arsenal/
-├── hh/                      # hh.ru (headhunter)
+├── hh/                      # external API suite, no live cabinet
 │   ├── api/                 #   REST API tests   — Python/pytest (101: 74 unit + 27 integration)
 │   └── ui/                  #   E2E UI tests     — TypeScript/Playwright + vitest unit (73)
 ├── guap/                    # guap.ru
@@ -90,7 +90,7 @@ qa-arsenal/
   integration suites pass; run `make test` locally with a real `.env` for that.
 - **No coverage gate** — some targets carry coverage config, but the monorepo does not enforce a
   coverage threshold on merges.
-- **`hh/ui`** checks authentication and task lists against a local mock server. The suite does not exercise the live hh.ru website.
+- **`hh/ui`** checks authentication and task lists against a local mock server. The suite does not open a third-party cabinet and does not send applications.
 - **Code style differs between targets** — each was built independently with its own stack and
   conventions. The monorepo standardizes the *interface* (Makefile, CI, README), not the internals.
 - **`amocrm` is heavy** — the biggest suite; a full local run needs PostgreSQL, Kafka, Selenium
@@ -108,7 +108,7 @@ make test
 make check
 
 # individual targets
-make test-hh-api      # hh.ru REST API
+make test-hh-api      # external API suite
 make test-hh-ui       # Playwright (UI + API)
 make test-guap-py     # guap.ru Python
 make test-guap-go     # guap.ru Go
@@ -121,10 +121,10 @@ make deps
 Without `make`:
 
 ```sh
-# hh.ru API (Python)
+# external API suite (Python)
 cd hh/api && pip install -r requirements.txt && pytest
 
-# hh.ru UI (Playwright)
+# UI suite against a local mock (Playwright)
 cd hh/ui && npm ci && npx playwright install --with-deps chromium && npm test
 
 # guap.ru (Go)
@@ -155,7 +155,7 @@ needs real credentials:
 | `guap/go` | `go build ./...` + `go vet ./...` + `go test ./unit/...` |
 | `amocrm` | 59 unit tests (coverage measured) + `pytest --collect-only` |
 
-Live integration tests (real hh.ru / guap.ru / amoCRM APIs, Playwright against a running app)
+Live calls to third-party cabinets are not part of the default suite. Playwright runs against a local app.
 require `.env` credentials and are run **locally** (`make test`) or on a schedule with secrets.
 In CI without credentials they are excluded, so the pipeline stays green and signals real
 problems only.
