@@ -1,4 +1,4 @@
-# hh/api — hh.ru API tests
+# hh/api — проверка API вакансий
 
 [![CI Status](https://github.com/ssrjkk/qa-arsenal/actions/workflows/ci.yml/badge.svg)](https://github.com/ssrjkk/qa-arsenal/actions)
 [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
@@ -19,7 +19,7 @@
 ```python
 # Антипаттерн: тест знает слишком много
 def test_search():
-    response = requests.get("https://api.hh.ru/vacancies", params={"text": "QA"})
+    response = requests.get("https://example.invalid/vacancies", params={"text": "QA"})
     assert response.status_code == 200  # Нет валидации, нет абстракции
 ```
 

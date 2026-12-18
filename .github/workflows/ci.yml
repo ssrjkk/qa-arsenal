@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      # Integration tests hit the live hh.ru API (403 without a real token + UA);
+      # Integration tests hit the live vacancy API (403 without a real token + UA);
       # unit/contract tests are hermetic and run here.
       - run: pytest -m "not integration" -q --cov=core --cov=validators --cov=api --cov-report=term-missing
 

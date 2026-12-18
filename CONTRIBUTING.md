@@ -6,7 +6,7 @@ Each target lives in its own directory and is fully independent.
 ## Repository layout
 
 ```
-hh/          hh.ru (headhunter)
+hh/          Vacancy API contracts and a local UI test fixture
   api/       Python/pytest REST API tests
   ui/        TypeScript/Playwright E2E tests
 guap/        guap.ru

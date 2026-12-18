@@ -2,8 +2,8 @@
 #
 #   make test            — прогнать все таргеты (нужны .env и реальные API)
 #   make check           — hermetic-проверки без внешнего окружения (как CI)
-#   make test-hh-api     — hh.ru REST API (Python/pytest)
-#   make test-hh-ui      — hh.ru E2E UI (Playwright/TypeScript)
+#   make test-hh-api     — Vacancy REST API (Python/pytest)
+#   make test-hh-ui      — Local mock E2E UI (Playwright/TypeScript)
 #   make test-guap-py    — guap.ru (Python/pytest)
 #   make test-guap-go    — guap.ru (Go)
 #   make test-amocrm     — amoCRM (Python/pytest)

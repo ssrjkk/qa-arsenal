@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 This repository contains QA test suites, including some that connect to real external APIs
-(hh.ru, guap.ru, amoCRM) with credentials. If you find a **real** vulnerability — something that
+(vacancy search, university services, CRM) with credentials. If you find a **real** vulnerability — something that
 could leak credentials, expose sensitive data, or compromise a system — please report it
 **privately**:
 
