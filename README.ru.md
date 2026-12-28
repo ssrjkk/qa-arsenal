@@ -59,23 +59,27 @@
 ```
 qa-arsenal/
 ├── hh/                      # внешний API, без чужого кабинета
-│   ├── api/                 #   REST API тесты   — Python/pytest (101: 74 unit + 27 integration)
-│   └── ui/                  #   E2E UI тесты     — TypeScript/Playwright + vitest unit (73)
+│   ├── api/                 #   REST API тесты   — Python/pytest
+│   └── ui/                  #   E2E UI тесты     — TypeScript/Playwright + vitest unit
 ├── guap/                    # guap.ru
-│   ├── python/              #   API + UI + load + SQL — Python/pytest (69: 39 unit + 30 integration)
-│   └── go/                  #   API тесты + SQL-задачи — Go (62: 22 unit + 40 integration)
-└── amocrm/                  # amoCRM — API, БД, Kafka, load, UI, кроссбраузер (275: 59 unit + 216 integration)
+│   ├── python/              #   API + UI + load + SQL — Python/pytest
+│   └── go/                  #   API тесты + SQL-задачи — Go
+└── amocrm/                  # amoCRM — API, БД, Kafka, load, UI, кроссбраузер
 ```
 
 ## Статус таргетов
 
-| Таргет | Тестов | Hermetic в CI | Зрелость |
-|--------|-------:|--------------:|----------|
-| `hh/api` | 101 (74 unit + 27 integration) | 74 unit + контракты | зрелый — слоистая архитектура, моки, валидация |
-| `hh/ui` | 73 (48 unit + 25 Playwright) | 48 unit + 25 Playwright + typecheck + lint | в CI используется локальный сервер |
-| `guap/python` | 69 (39 unit + 30 integration) | 39 unit | рабочий |
-| `guap/go` | 62 (22 unit + 40 integration) | 22 unit + build + vet | рабочий |
-| `amocrm` | 275 (59 unit + 216 integration) | 59 unit | зрелый — крупнейший, мульти-пайплайн (API/БД/Kafka/UI/load) |
+| Таргет | Проверки в CI | Остальные тесты |
+|--------|---------------|-----------------|
+| `hh/api` | pytest без маркера integration: unit, контракты и моки | Тесты живого API |
+| `hh/ui` | Vitest, Playwright на локальном mock-сервере, типизация и линтер | Локальные UI/API сценарии |
+| `guap/python` | Unit-тесты, проверка импорта и сбор списка тестов | API, Selenium, нагрузка и SQL в тестовой среде |
+| `guap/go` | Unit-тесты, build и vet | API и SQL задачи в тестовой среде |
+| `amocrm` | Unit-тесты, проверка импорта и сбор списка тестов | API/БД/Kafka/UI/load в тестовой среде |
+
+Актуальное количество выполненных, пропущенных и собранных тестов смотрите в
+[логах CI](https://github.com/ssrjkk/qa-arsenal/actions/workflows/ci.yml):
+параметризация и наборы проверок меняются между коммитами.
 
 ## Известные ограничения (честно)
 
@@ -163,11 +167,11 @@ make test-amocrm       # amoCRM
 
 | Джоба | Что выполняется |
 |-------|-----------------|
-| `hh/api` | 74 unit + контрактные тесты (замер coverage) |
-| `hh/ui` | 48 unit-тестов (`vitest run`) + 25 Playwright + typecheck + lint |
-| `guap/python` | 39 unit-тестов (замер coverage) + `pytest --collect-only` |
+| `hh/api` | Unit + контрактные тесты (замер coverage) |
+| `hh/ui` | Unit-тесты (`vitest run`) + локальный Playwright + typecheck + lint |
+| `guap/python` | Unit-тесты (замер coverage) + `pytest --collect-only` |
 | `guap/go` | `go build ./...` + `go vet ./...` + `go test ./unit/...` |
-| `amocrm` | 59 unit-тестов (замер coverage) + `pytest --collect-only` |
+| `amocrm` | Unit-тесты (замер coverage) + `pytest --collect-only` |
 
 Живые API-интеграции исключены из CI и требуют разрешённых тестовых окружений.
 Playwright запускается на локальном mock-сервере, а не в чужих кабинетах. Зелёный

@@ -27,7 +27,7 @@ amocrm/      amoCRM API, DB, Kafka, load, UI, cross-browser tests
    - `.github/workflows/ci.yml` — a job for its hermetic checks (unit tests or build + static
      analysis; integration tests that need live APIs belong behind `@pytest.mark.integration`
      or an equivalent marker so CI stays green without credentials).
-5. Update the root `README.md` structure table and test counts.
+5. Update both root READMEs and CI coverage tables. Link current CI results rather than freezing test counts.
 
 ## Running
 

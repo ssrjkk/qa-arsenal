@@ -65,23 +65,27 @@ value on top:
 ```
 qa-arsenal/
 ├── hh/                      # external API suite, no live cabinet
-│   ├── api/                 #   REST API tests   — Python/pytest (101: 74 unit + 27 integration)
-│   └── ui/                  #   E2E UI tests     — TypeScript/Playwright + vitest unit (73)
+│   ├── api/                 #   REST API tests   — Python/pytest
+│   └── ui/                  #   E2E UI tests     — TypeScript/Playwright + vitest unit
 ├── guap/                    # guap.ru
-│   ├── python/              #   API + UI + load + SQL — Python/pytest (69: 39 unit + 30 integration)
-│   └── go/                  #   API tests + SQL tasks — Go (62: 22 unit + 40 integration)
-└── amocrm/                  # amoCRM — API, DB, Kafka, load, UI, cross-browser (275: 59 unit + 216 integration)
+│   ├── python/              #   API + UI + load + SQL — Python/pytest
+│   └── go/                  #   API tests + SQL tasks — Go
+└── amocrm/                  # amoCRM — API, DB, Kafka, load, UI, cross-browser
 ```
 
 ## Target status
 
-| Target | Tests | Hermetic in CI | Maturity |
-|--------|------:|---------------:|----------|
-| `hh/api` | 101 (74 unit + 27 integration) | 74 unit + contract | mature — layered architecture, mocks, validation |
-| `hh/ui` | 73 (48 unit + 25 Playwright) | 48 unit + 25 Playwright + typecheck + lint | local mock in CI |
-| `guap/python` | 69 (39 unit + 30 integration) | 39 unit | working |
-| `guap/go` | 62 (22 unit + 40 integration) | 22 unit + build + vet | working |
-| `amocrm` | 275 (59 unit + 216 integration) | 59 unit | mature — largest, multi-pipeline (API/DB/Kafka/UI/load) |
+| Target | Checks in CI | Other tests |
+|--------|--------------|-------------|
+| `hh/api` | pytest excluding the integration marker: units, contracts and mocks | Live API tests |
+| `hh/ui` | Vitest, Playwright on a local mock, typecheck and lint | Local UI/API scenarios |
+| `guap/python` | Unit tests, import and collection checks | API, Selenium, load and SQL in a test environment |
+| `guap/go` | Unit tests, build and vet | API and SQL tasks in a test environment |
+| `amocrm` | Unit tests, import and collection checks | API/DB/Kafka/UI/load in a test environment |
+
+See the [CI logs](https://github.com/ssrjkk/qa-arsenal/actions/workflows/ci.yml) for
+the current counts of executed, deselected and collected tests; parametrization
+and test markers evolve across commits.
 
 ## Known limitations (honest)
 
@@ -167,11 +171,11 @@ needs real credentials:
 
 | job | what runs |
 |-----|-----------|
-| `hh/api` | 74 unit + contract tests (coverage measured) |
-| `hh/ui` | 48 unit tests (`vitest run`) + 25 Playwright + typecheck + lint |
-| `guap/python` | 39 unit tests (coverage measured) + `pytest --collect-only` |
+| `hh/api` | Unit + contract tests (coverage measured) |
+| `hh/ui` | Unit tests (`vitest run`) + local Playwright + typecheck + lint |
+| `guap/python` | Unit tests (coverage measured) + `pytest --collect-only` |
 | `guap/go` | `go build ./...` + `go vet ./...` + `go test ./unit/...` |
-| `amocrm` | 59 unit tests (coverage measured) + `pytest --collect-only` |
+| `amocrm` | Unit tests (coverage measured) + `pytest --collect-only` |
 
 Live API integrations are excluded from CI and require authorized test environments.
 Playwright runs against a local mock app, not a third-party cabinet. A green pipeline signals
