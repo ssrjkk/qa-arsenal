@@ -32,8 +32,9 @@ amocrm/      amoCRM API, DB, Kafka, load, UI, cross-browser tests
 ## Running
 
 ```sh
-make check     # hermetic checks, no external dependencies (same as CI)
-make test      # full run — needs .env files and live APIs
+make deps      # separate Python venvs and Node/Go dependencies
+make check     # offline checks; CI adds coverage, audit and Playwright
+make test      # opt-in: requires authorized test environments and .env files
 ```
 
 See each target's `README.md` for its exact commands.
@@ -49,7 +50,7 @@ See each target's `README.md` for its exact commands.
 ## CI
 
 `.github/workflows/ci.yml` runs hermetic checks on every push/PR. If a job fails, reproduce it
-locally with the matching `make check` target before re-pushing.
+locally with the target's README and corresponding workflow command before re-pushing.
 
 ## License
 

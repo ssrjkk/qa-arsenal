@@ -80,7 +80,7 @@ qa-arsenal/
 ## Известные ограничения (честно)
 
 - **Интеграционные тесты требуют живых API и credentials** (`.env`). Они *не* выполняются в CI —
-  CI проверяет только hermetic unit-тесты и здоровье сборки. Зелёный пайплайн **не** доказывает,
+  CI проверяет hermetic unit-тесты, локальный UI-набор и здоровье сборки. Зелёный пайплайн **не** доказывает,
   что интеграционные наборы проходят; запускайте `make test` локально с реальным `.env`.
 - **Нет гейта по покрытию** — у части таргетов есть конфиг coverage, но моно-репо не блокирует
   мержи по порогу покрытия.
@@ -94,45 +94,65 @@ qa-arsenal/
 
 ## Быстрый старт
 
-```sh
-# прогнать все таргеты (нужны .env файлы и живые API)
-make test
-
-# hermetic-проверки без внешних зависимостей (то же, что CI)
-make check
-
-# отдельные таргеты
-make test-hh-api      # внешний API
-make test-hh-ui       # Playwright (UI + API)
-make test-guap-py     # guap.ru Python
-make test-guap-go     # guap.ru Go
-make test-amocrm      # amoCRM
-
-# установить все зависимости
-make deps
-```
-
-Без `make`:
+Нужны Python 3.12, Node.js 24 с npm, Go 1.21+ и GNU Make.
+На Windows Makefile работает с GNU Make и совместимой оболочкой; ниже также
+есть вариант запуска без Make.
 
 ```sh
-# внешний API (Python)
-cd hh/api && pip install -r requirements.txt && pytest
-
-# UI на локальном стенде (Playwright)
-cd hh/ui && npm ci && npx playwright install --with-deps chromium && npm test
-
-# guap.ru (Go)
-cd guap/go && go test ./...
-
-# guap.ru (Python)
-cd guap/python && pip install -r requirements.txt && pytest
-
-# amoCRM
-cd amocrm && pip install -r requirements.txt && pytest
+git clone https://github.com/ssrjkk/qa-arsenal.git
+cd qa-arsenal
+make deps             # отдельные Python venv, зависимости Node и Go
+make check            # проверка по умолчанию, без credentials для живых API
 ```
 
-Каждому таргету нужен свой `.env` (скопируйте `.env.example` из директории и заполните
-реальные значения). Полные инструкции по запуску — в README каждого таргета.
+В локальную проверку входят Python и Go unit-тесты, unit-тесты, типизация и линтер
+TypeScript, а также сбор списка оставшихся Python-тестов без запуска внешних
+интеграций. Для установки зависимостей может понадобиться интернет. В CI
+дополнительно измеряется coverage, проводится аудит зависимостей и запускается
+Playwright на локальном mock-сервере.
+
+После установки зависимостей локальный UI-набор Playwright можно запустить отдельно:
+
+```sh
+cd hh/ui
+npx playwright install chromium
+npm test
+```
+
+В Linux, если не хватает системных библиотек браузера, используйте
+`npx playwright install --with-deps chromium`. Оставьте `BASE_URL` незаданным,
+чтобы использовать локальный mock-сервер.
+
+Без Make, из свежего клона, в Bash:
+
+```sh
+(cd hh/api && python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && .venv/bin/python -m pytest -m "not integration" -q)
+(cd hh/ui && npm ci && npm run test:unit && npm run typecheck && npm run lint)
+(cd guap/python && python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && .venv/bin/python -m pytest -q unit_tests/)
+(cd guap/go && go build ./... && go vet ./... && go test ./unit/...)
+(cd amocrm && python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && .venv/bin/python -m pytest -q unit_tests/)
+```
+
+На Windows замените `.venv/bin/python` на `.venv/Scripts/python.exe`, а в PowerShell
+выполняйте команды по отдельности в директории соответствующего таргета без скобок
+Bash. Дополнительные настройки есть в README каждого таргета.
+
+Полные интеграционные наборы запускаются только явно: подготовьте тестовые
+окружения и заполните свой `.env` на основе `.env.example`. Для проверки по
+умолчанию credentials не требуются. Не направляйте тесты на аккаунты и системы,
+которыми вы не владеете или на тестирование которых нет разрешения.
+
+```sh
+make test              # полные наборы, включая живые интеграции
+make test-hh-api       # внешний API
+make test-hh-ui        # локальный Playwright (UI + API)
+make test-guap-py      # guap.ru Python
+make test-guap-go      # guap.ru Go
+make test-amocrm       # amoCRM
+```
+
+Инструкции по таргетам: [hh/api](hh/api/README.md), [hh/ui](hh/ui/README.md),
+[guap/python](guap/python/README.md), [guap/go](guap/go/README.md), [amoCRM](amocrm/README.md).
 
 ---
 
@@ -149,10 +169,9 @@ cd amocrm && pip install -r requirements.txt && pytest
 | `guap/go` | `go build ./...` + `go vet ./...` + `go test ./unit/...` |
 | `amocrm` | 59 unit-тестов (замер coverage) + `pytest --collect-only` |
 
-Живые вызовы чужих кабинетов в обычный прогон не входят. Playwright идёт против
-работающего приложения) требуют credentials из `.env` и запускаются **локально** (`make test`)
-или по расписанию с секретами. В CI без credentials они исключаются, поэтому пайплайн остаётся
-зелёным и сигнализирует только о реальных проблемах.
+Живые API-интеграции исключены из CI и требуют разрешённых тестовых окружений.
+Playwright запускается на локальном mock-сервере, а не в чужих кабинетах. Зелёный
+пайплайн подтверждает прохождение перечисленных проверок, но не всех интеграций.
 
 ---
 
@@ -185,19 +204,5 @@ git-история утрачена.
 ## Лицензия
 
 MIT — см. [LICENSE](LICENSE).
-
-## Установка
-
-```bash
-git clone https://github.com/ssrjkk/qa-arsenal.git
-cd qa-arsenal
-pip install -r requirements.txt
-```
-
-## Использование
-
-```bash
-python main.py
-```
 
 **Сделано [ssrjkk](https://github.com/ssrjkk).**

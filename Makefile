@@ -1,44 +1,59 @@
-# qa-arsenal — единый запуск всех QA-наборов
-#
-#   make test            — прогнать все таргеты (нужны .env и реальные API)
-#   make check           — hermetic-проверки без внешнего окружения (как CI)
-#   make test-hh-api     — Vacancy REST API (Python/pytest)
-#   make test-hh-ui      — Local mock E2E UI (Playwright/TypeScript)
-#   make test-guap-py    — guap.ru (Python/pytest)
-#   make test-guap-go    — guap.ru (Go)
-#   make test-amocrm     — amoCRM (Python/pytest)
-#   make deps            — установить зависимости всех таргетов
+# qa-arsenal — local validation and opt-in full integration suites.
+# Run make deps once (or the target-specific deps-* command) before tests.
 
-.PHONY: test check test-hh-api test-hh-ui test-guap-py test-guap-go test-amocrm deps
+.DEFAULT_GOAL := check
+PYTHON ?= python
 
+ifeq ($(OS),Windows_NT)
+VENV_PYTHON := .venv/Scripts/python.exe
+else
+VENV_PYTHON := .venv/bin/python
+endif
+
+.PHONY: test check test-hh-api test-hh-ui test-guap-py test-guap-go test-amocrm \
+        deps deps-hh-api deps-hh-ui deps-guap-py deps-guap-go deps-amocrm
+
+# Local checks: no live credentials, no browsers needed.
+# CI additionally measures coverage, audits npm dependencies and runs Playwright.
+check:
+	cd hh/api && $(VENV_PYTHON) -m pytest -m "not integration" -q
+	cd hh/ui && npm run test:unit && npm run typecheck && npm run lint
+	cd guap/python && $(VENV_PYTHON) -m compileall -q api_client api_tests ui_tests unit_tests && $(VENV_PYTHON) -m pytest -q unit_tests/ && $(VENV_PYTHON) -m pytest --collect-only -q
+	cd guap/go && go build ./... && go vet ./... && go test ./unit/...
+	cd amocrm && $(VENV_PYTHON) -m compileall -q pipelines src tests unit_tests && $(VENV_PYTHON) -m pytest -q unit_tests/ && $(VENV_PYTHON) -m pytest --collect-only -q
+
+# Full suites are explicitly requested and may need live test environments.
 test: test-hh-api test-hh-ui test-guap-py test-guap-go test-amocrm
 
-# Быстрые проверки без внешнего окружения (то же, что .github/workflows/ci.yml).
-check:
-	cd hh/api && python -m pytest -m "not integration" -q
-	cd hh/ui && npm run typecheck && npm run lint
-	cd guap/python && python -m compileall -q api_client api_tests ui_tests && python -m pytest --collect-only -q
-	cd guap/go && go build ./... && go vet ./...
-	cd amocrm && python -m compileall -q pipelines src tests && python -m pytest --collect-only -q
-
 test-hh-api:
-	cd hh/api && python -m pytest
+	cd hh/api && $(VENV_PYTHON) -m pytest
 
 test-hh-ui:
 	cd hh/ui && npm test
 
 test-guap-py:
-	cd guap/python && python -m pytest
+	cd guap/python && $(VENV_PYTHON) -m pytest
 
 test-guap-go:
 	cd guap/go && go test ./...
 
 test-amocrm:
-	cd amocrm && python -m pytest
+	cd amocrm && $(VENV_PYTHON) -m pytest
 
-deps:
-	cd hh/api && pip install -r requirements.txt
+# Each Python target has its own dependency versions.
+deps: deps-hh-api deps-hh-ui deps-guap-py deps-guap-go deps-amocrm
+
+deps-hh-api:
+	cd hh/api && $(PYTHON) -m venv .venv && $(VENV_PYTHON) -m pip install -r requirements.txt
+
+deps-hh-ui:
 	cd hh/ui && npm ci
-	cd guap/python && pip install -r requirements.txt
+
+deps-guap-py:
+	cd guap/python && $(PYTHON) -m venv .venv && $(VENV_PYTHON) -m pip install -r requirements.txt
+
+deps-guap-go:
 	cd guap/go && go mod download
-	cd amocrm && pip install -r requirements.txt
+
+deps-amocrm:
+	cd amocrm && $(PYTHON) -m venv .venv && $(VENV_PYTHON) -m pip install -r requirements.txt

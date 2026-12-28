@@ -86,7 +86,7 @@ qa-arsenal/
 ## Known limitations (honest)
 
 - **Integration tests need live APIs and credentials** (`.env`). They are *not* run in CI — CI
-  only checks hermetic unit tests and build health. A green pipeline does **not** prove the
+  checks hermetic units, the local UI suite and build health. A green pipeline does **not** prove the
   integration suites pass; run `make test` locally with a real `.env` for that.
 - **No coverage gate** — some targets carry coverage config, but the monorepo does not enforce a
   coverage threshold on merges.
@@ -100,45 +100,63 @@ qa-arsenal/
 
 ## Quick start
 
-```sh
-# run every target (needs .env files + live APIs)
-make test
-
-# hermetic checks without any external dependencies (same as CI)
-make check
-
-# individual targets
-make test-hh-api      # external API suite
-make test-hh-ui       # Playwright (UI + API)
-make test-guap-py     # guap.ru Python
-make test-guap-go     # guap.ru Go
-make test-amocrm      # amoCRM
-
-# install all dependencies
-make deps
-```
-
-Without `make`:
+Requires Python 3.12, Node.js 24 with npm, Go 1.21+ and GNU Make.
+On Windows, the Makefile supports GNU Make with a compatible shell; the commands
+below also provide a Bash / PowerShell alternative without Make.
 
 ```sh
-# external API suite (Python)
-cd hh/api && pip install -r requirements.txt && pytest
-
-# UI suite against a local mock (Playwright)
-cd hh/ui && npm ci && npx playwright install --with-deps chromium && npm test
-
-# guap.ru (Go)
-cd guap/go && go test ./...
-
-# guap.ru (Python)
-cd guap/python && pip install -r requirements.txt && pytest
-
-# amoCRM
-cd amocrm && pip install -r requirements.txt && pytest
+git clone https://github.com/ssrjkk/qa-arsenal.git
+cd qa-arsenal
+make deps             # separate Python venvs and Node/Go dependencies
+make check            # default: offline checks, no live API credentials
 ```
 
-All targets require their own `.env` (copy each directory's `.env.example` and fill in real
-values). Full run instructions live in each target's README.
+The default checks run Python and Go unit suites, TypeScript unit/type/lint checks,
+and collect the remaining Python tests without executing live integrations.
+Dependency installation may need network access. CI also runs coverage reporting,
+a dependency audit and Playwright against the local mock.
+
+After installing dependencies, run the local Playwright UI suite explicitly:
+
+```sh
+cd hh/ui
+npx playwright install chromium
+npm test
+```
+
+On Linux, use `npx playwright install --with-deps chromium` if browser system libraries are missing.
+Leave `BASE_URL` unset so the local mock server is used.
+
+Without Make, from a fresh clone, in Bash:
+
+```sh
+(cd hh/api && python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && .venv/bin/python -m pytest -m "not integration" -q)
+(cd hh/ui && npm ci && npm run test:unit && npm run typecheck && npm run lint)
+(cd guap/python && python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && .venv/bin/python -m pytest -q unit_tests/)
+(cd guap/go && go build ./... && go vet ./... && go test ./unit/...)
+(cd amocrm && python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && .venv/bin/python -m pytest -q unit_tests/)
+```
+
+On Windows, use `.venv/Scripts/python.exe` instead of `.venv/bin/python`.
+In PowerShell, run each target's commands within its directory rather than using
+Bash subshell syntax. See the linked per-target READMEs for prerequisites.
+
+Full integration suites are deliberate opt-in: set up the correct test environments
+and copy each integration target's `.env.example` before running them. Credentials
+are not required for the default checks. Never point tests at an account or system
+you do not control or have authorization to test.
+
+```sh
+make test              # full suites, including live integrations
+make test-hh-api       # external API suite
+make test-hh-ui        # local Playwright (UI + API)
+make test-guap-py      # guap.ru Python
+make test-guap-go      # guap.ru Go
+make test-amocrm       # amoCRM
+```
+
+Target instructions: [hh/api](hh/api/README.md), [hh/ui](hh/ui/README.md),
+[guap/python](guap/python/README.md), [guap/go](guap/go/README.md), [amoCRM](amocrm/README.md).
 
 ---
 
@@ -155,10 +173,9 @@ needs real credentials:
 | `guap/go` | `go build ./...` + `go vet ./...` + `go test ./unit/...` |
 | `amocrm` | 59 unit tests (coverage measured) + `pytest --collect-only` |
 
-Live calls to third-party cabinets are not part of the default suite. Playwright runs against a local app.
-require `.env` credentials and are run **locally** (`make test`) or on a schedule with secrets.
-In CI without credentials they are excluded, so the pipeline stays green and signals real
-problems only.
+Live API integrations are excluded from CI and require authorized test environments.
+Playwright runs against a local mock app, not a third-party cabinet. A green pipeline signals
+that the documented hermetic checks passed, not that every live integration works.
 
 ---
 
@@ -191,20 +208,6 @@ in this repo, but their git history was lost.
 ## License
 
 MIT — see [LICENSE](LICENSE).
-
-## Installation
-
-```bash
-git clone https://github.com/ssrjkk/qa-arsenal.git
-cd qa-arsenal
-pip install -r requirements.txt
-```
-
-## Usage
-
-```bash
-python main.py
-```
 
 ---
 
