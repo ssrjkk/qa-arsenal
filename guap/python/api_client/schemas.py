@@ -25,17 +25,20 @@ class ValidationError(Exception):
     pass
 
 
+_MISSING = object()
+
+
 def validate_type(value: Any, expected_type: type, field_name: str) -> None:
     if value is None:
         return
-    if not isinstance(value, expected_type):
+    if not isinstance(value, expected_type) or (expected_type is int and isinstance(value, bool)):
         raise ValidationError(
             f"Field '{field_name}': expected {expected_type.__name__}, got {type(value).__name__}"
         )
 
 
 def validate_pattern(value: str, pattern: str, field_name: str) -> None:
-    if value and not re.match(pattern, str(value)):
+    if not re.match(pattern, str(value)):
         raise ValidationError(
             f"Field '{field_name}': value '{value}' does not match pattern '{pattern}'"
         )
@@ -53,11 +56,14 @@ def validate_length(value: Any, min_len: Optional[int], max_len: Optional[int], 
 
 
 def validate_field(value: Any, schema: FieldSchema, path: str) -> None:
-    if value is None:
+    if value is _MISSING:
         if schema.required:
             raise ValidationError(f"Required field '{path}' is missing")
+        return
+    if value is None:
         if not schema.nullable:
-            return
+            raise ValidationError(f"Field '{path}' is not nullable")
+        return
 
     if schema.type is not None:
         validate_type(value, schema.type, path)
@@ -81,12 +87,19 @@ def validate_object(data: Any, schema: Schema, path: str = "") -> List[str]:
 
     for field_schema in schema.fields:
         field_path = f"{path}.{field_schema.name}" if path else field_schema.name
-        value = data.get(field_schema.name)
+        value = data.get(field_schema.name, _MISSING)
 
         try:
             validate_field(value, field_schema, field_path)
         except ValidationError as e:
             errors.append(str(e))
+
+    if not schema.allow_extra_fields:
+        declared_fields = {field_schema.name for field_schema in schema.fields}
+        for name in data:
+            if name not in declared_fields:
+                field_path = f"{path}.{name}" if path else str(name)
+                errors.append(f"Unexpected field '{field_path}'")
 
     return errors
 
