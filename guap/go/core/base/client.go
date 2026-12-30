@@ -143,6 +143,9 @@ func waitForRetry(ctx context.Context, delay time.Duration) error {
 }
 
 func (c *Client) doRequest(ctx context.Context, method, path string, query map[string]string, opts ...RequestOption) (*Response, error) {
+	if c.config.MaxRetries < 0 {
+		return nil, fmt.Errorf("MaxRetries must not be negative")
+	}
 	requestURL, err := c.buildURL(path, query)
 	if err != nil {
 		return nil, err

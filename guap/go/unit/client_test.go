@@ -203,3 +203,16 @@ func TestClientRejectsUnsupportedJSONBeforeRequest(t *testing.T) {
 		t.Errorf("unsupported bodies reached the HTTP server: %d", got)
 	}
 }
+func TestClientRejectsNegativeRetryCount(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	client := base.NewClient(base.Config{BaseURL: srv.URL, MaxRetries: -1})
+	resp, err := client.Get(context.Background(), "/fixture", nil)
+	if err == nil || resp != nil || calls.Load() != 0 {
+		t.Fatalf("negative retry configuration must fail without sending: response=%v, error=%v, calls=%d", resp, err, calls.Load())
+	}
+}
