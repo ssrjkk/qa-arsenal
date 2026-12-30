@@ -60,8 +60,11 @@ func defaultRetryCondition(resp *http.Response, err error) bool {
 	return resp.StatusCode >= 500 || resp.StatusCode == 429
 }
 
-func (c *Client) buildURL(path string, query map[string]string) string {
-	u, _ := url.Parse(c.baseURL + path)
+func (c *Client) buildURL(path string, query map[string]string) (string, error) {
+	u, err := url.Parse(c.baseURL + path)
+	if err != nil {
+		return "", fmt.Errorf("invalid request URL: %w", err)
+	}
 	if len(query) > 0 {
 		q := u.Query()
 		for k, v := range query {
@@ -69,7 +72,7 @@ func (c *Client) buildURL(path string, query map[string]string) string {
 		}
 		u.RawQuery = q.Encode()
 	}
-	return u.String()
+	return u.String(), nil
 }
 
 type RequestOption func(*http.Request)
@@ -95,7 +98,15 @@ func WithBody(body interface{}) RequestOption {
 			json.NewEncoder(&buf).Encode(body)
 			req.Header.Set("Content-Type", "application/json")
 		}
-		req.Body = io.NopCloser(&buf)
+		payload := buf.Bytes()
+		req.ContentLength = int64(len(payload))
+		req.GetBody = func() (io.ReadCloser, error) {
+			if len(payload) == 0 {
+				return http.NoBody, nil
+			}
+			return io.NopCloser(bytes.NewReader(payload)), nil
+		}
+		req.Body, _ = req.GetBody()
 	}
 }
 
@@ -108,7 +119,10 @@ type Response struct {
 }
 
 func (c *Client) doRequest(ctx context.Context, method, path string, query map[string]string, opts ...RequestOption) (*Response, error) {
-	requestURL := c.buildURL(path, query)
+	requestURL, err := c.buildURL(path, query)
+	if err != nil {
+		return nil, err
+	}
 
 	req, err := http.NewRequestWithContext(ctx, method, requestURL, nil)
 	if err != nil {
@@ -136,7 +150,20 @@ func (c *Client) doRequest(ctx context.Context, method, path string, query map[s
 	for attempt := 0; attempt <= c.config.MaxRetries; attempt++ {
 		start := time.Now()
 
-		resp, err := c.client.Do(req)
+		attemptReq := req
+		if attempt > 0 {
+			attemptReq = req.Clone(ctx)
+			if req.Body != nil && req.Body != http.NoBody {
+				if req.GetBody == nil {
+					return nil, fmt.Errorf("cannot retry request with a non-replayable body")
+				}
+				attemptReq.Body, err = req.GetBody()
+				if err != nil {
+					return nil, fmt.Errorf("failed to recreate request body: %w", err)
+				}
+			}
+		}
+		resp, err := c.client.Do(attemptReq)
 		if err != nil {
 			lastErr = err
 			if attempt < c.config.MaxRetries && c.config.RetryCondition(resp, err) {

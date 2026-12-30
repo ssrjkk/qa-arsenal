@@ -3,6 +3,7 @@ package unit
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -148,5 +149,36 @@ func TestValidateRange(t *testing.T) {
 	}
 	if err := base.ValidateRange("abcde", "name", 3, 10); err != nil {
 		t.Fatalf("in range should pass: %v", err)
+	}
+}
+func TestClientRejectsMalformedURLWithoutPanicking(t *testing.T) {
+	client := newFastClient("http://[invalid")
+	if _, err := client.Get(context.Background(), "/items", nil); err == nil {
+		t.Fatal("malformed URL unexpectedly accepted")
+	}
+}
+
+func TestClientReplaysBodyOnRetry(t *testing.T) {
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read body: %v", err)
+		}
+		bodies = append(bodies, string(body))
+		if len(bodies) == 1 {
+			w.WriteHeader(500)
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	client := newFastClient(srv.URL)
+	resp, err := client.Post(context.Background(), "/retry", "hello")
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("retry failed: %+v, %v", resp, err)
+	}
+	if len(bodies) != 2 || bodies[0] != "hello" || bodies[1] != "hello" {
+		t.Fatalf("request body not replayed: %q", bodies)
 	}
 }
