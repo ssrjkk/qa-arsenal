@@ -118,6 +118,17 @@ type Response struct {
 	RequestURL string
 }
 
+func waitForRetry(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return ctx.Err()
+	}
+}
+
 func (c *Client) doRequest(ctx context.Context, method, path string, query map[string]string, opts ...RequestOption) (*Response, error) {
 	requestURL, err := c.buildURL(path, query)
 	if err != nil {
@@ -148,6 +159,9 @@ func (c *Client) doRequest(ctx context.Context, method, path string, query map[s
 
 	var lastErr error
 	for attempt := 0; attempt <= c.config.MaxRetries; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		start := time.Now()
 
 		attemptReq := req
@@ -165,10 +179,15 @@ func (c *Client) doRequest(ctx context.Context, method, path string, query map[s
 		}
 		resp, err := c.client.Do(attemptReq)
 		if err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, ctxErr
+			}
 			lastErr = err
 			if attempt < c.config.MaxRetries && c.config.RetryCondition(resp, err) {
 				utils.Warn("Request failed (attempt %d/%d): %T", attempt+1, c.config.MaxRetries, err)
-				time.Sleep(c.config.RetryDelay * time.Duration(attempt+1))
+				if err := waitForRetry(ctx, c.config.RetryDelay*time.Duration(attempt+1)); err != nil {
+					return nil, err
+				}
 				continue
 			}
 			return nil, errors.NewRetryableError(err)
@@ -197,7 +216,9 @@ func (c *Client) doRequest(ctx context.Context, method, path string, query map[s
 
 		if resp.StatusCode >= 400 && attempt < c.config.MaxRetries && c.config.RetryCondition(resp, nil) {
 			utils.Warn("Got %d (attempt %d/%d)", resp.StatusCode, attempt+1, c.config.MaxRetries)
-			time.Sleep(c.config.RetryDelay * time.Duration(attempt+1))
+			if err := waitForRetry(ctx, c.config.RetryDelay*time.Duration(attempt+1)); err != nil {
+				return nil, err
+			}
 			continue
 		}
 
