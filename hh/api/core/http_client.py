@@ -30,6 +30,8 @@ class HTTPClient:
         max_retries: int = 3,
         skip_throttle: bool = False,
     ) -> None:
+        if max_retries < 0:
+            raise ValueError("max_retries must not be negative")
         config = get_config()
 
         self.base_url = base_url or config.base_url
@@ -41,7 +43,7 @@ class HTTPClient:
         self._setup_session()
 
         logger.info(
-            f"HTTPClient initialized: base_url={self.base_url}, timeout={self.timeout}, skip_throttle={self.skip_throttle}"
+            f"HTTPClient initialized: timeout={self.timeout}, skip_throttle={self.skip_throttle}"
         )
 
     def _setup_session(self) -> None:
@@ -58,10 +60,11 @@ class HTTPClient:
         )
 
         retry_strategy = Retry(
-            total=3,
+            total=self.max_retries,
             backoff_factor=1.0,
             status_forcelist=[429, 500, 502, 503, 504],
-            allowed_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
+            # Avoid replaying non-idempotent requests after ambiguous failures.
+            allowed_methods=Retry.DEFAULT_ALLOWED_METHODS,
         )
 
         adapter = HTTPAdapter(
@@ -88,26 +91,26 @@ class HTTPClient:
             return path
         return f"{self.base_url}{path}"
 
-    def _log_request(self, method: str, url: str, **kwargs: Any) -> None:
-        logger.debug(f"{method} {url} params={kwargs.get('params')} json={kwargs.get('json')}")
+    def _log_request(self, method: str) -> None:
+        # URLs, request data and exception text can contain private values.
+        logger.debug(f"{method} request")
 
     def _log_response(
         self,
         method: str,
-        url: str,
         response: requests.Response,
         start_time: float,
     ) -> None:
-        elapsed_ms = (time.time() - start_time) * 1000
+        elapsed_ms = (time.monotonic() - start_time) * 1000
 
         if response.status_code >= 500:
             logger.warning(
-                f"{method} {url} -> {response.status_code} ({elapsed_ms:.0f}ms) [SERVER ERROR]"
+                f"{method} -> {response.status_code} ({elapsed_ms:.0f}ms) [SERVER ERROR]"
             )
         elif response.status_code >= 400:
-            logger.warning(f"{method} {url} -> {response.status_code} ({elapsed_ms:.0f}ms)")
+            logger.warning(f"{method} -> {response.status_code} ({elapsed_ms:.0f}ms)")
         else:
-            logger.info(f"{method} {url} -> {response.status_code} ({elapsed_ms:.0f}ms)")
+            logger.info(f"{method} -> {response.status_code} ({elapsed_ms:.0f}ms)")
 
     def request(
         self,
@@ -120,9 +123,9 @@ class HTTPClient:
         """Универсальный метод для HTTP запросов"""
         self._throttle()
         url = self._build_url(path)
-        self._log_request(method, url, params=params, json=json)
+        self._log_request(method)
 
-        start_time = time.time()
+        start_time = time.monotonic()
         try:
             response = self.session.request(
                 method=method,
@@ -132,13 +135,13 @@ class HTTPClient:
                 headers=headers,
                 timeout=self.timeout,
             )
-            self._log_response(method, url, response, start_time)
+            self._log_response(method, response, start_time)
             return response
-        except requests.exceptions.Timeout as e:
-            logger.error(f"Timeout on {method} {url}: {e}")
+        except requests.exceptions.Timeout:
+            logger.error(f"Timeout on {method}")
             raise
-        except requests.exceptions.ConnectionError as e:
-            logger.error(f"ConnectionError on {method} {url}: {e}")
+        except requests.exceptions.ConnectionError:
+            logger.error(f"ConnectionError on {method}")
             raise
 
     def get(
