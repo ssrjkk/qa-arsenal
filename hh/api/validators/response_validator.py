@@ -1,5 +1,5 @@
 import json
-from typing import Any, Callable, Dict, List, Optional, Type, TypeVar
+from typing import Any, Callable, List, Optional, Type, TypeVar
 
 import requests
 from pydantic import BaseModel, ValidationError
@@ -7,17 +7,18 @@ from pydantic import BaseModel, ValidationError
 from utils.logger import logger
 
 T = TypeVar("T", bound=BaseModel)
+_MISSING = object()
 
 
 class ResponseValidator:
     def __init__(self, response: requests.Response) -> None:
         self.response = response
-        self._data: Optional[Dict[str, Any]] = None
+        self._data: Any = _MISSING
         self._errors: List[str] = []
 
     @property
-    def data(self) -> Dict[str, Any]:
-        if self._data is None:
+    def data(self) -> Any:
+        if self._data is _MISSING:
             try:
                 self._data = self.response.json()
             except json.JSONDecodeError:
@@ -104,11 +105,20 @@ class ResponseValidator:
                 logger.error(error_msg)
         return self
 
+    def _field(self, key: str) -> Any:
+        data = self.data
+        if not isinstance(data, dict):
+            error_msg = f"Ожидался JSON-объект для ключа '{key}'"
+        elif key not in data:
+            error_msg = f"Ключ '{key}' не найден. Доступные ключи: {list(data.keys())}"
+        else:
+            return data[key]
+        self._errors.append(error_msg)
+        logger.error(error_msg)
+        return _MISSING
+
     def has_key(self, key: str) -> "ResponseValidator":
-        if key not in self.data:
-            error_msg = f"Ключ '{key}' не найден. Доступные ключи: {list(self.data.keys())}"
-            self._errors.append(error_msg)
-            logger.error(error_msg)
+        self._field(key)
         return self
 
     def has_keys(self, keys: List[str]) -> "ResponseValidator":
@@ -117,20 +127,20 @@ class ResponseValidator:
         return self
 
     def key_equals(self, key: str, expected: Any) -> "ResponseValidator":
-        actual = self.data.get(key)
-        if actual != expected:
+        actual = self._field(key)
+        if actual is not _MISSING and actual != expected:
             error_msg = f"Ключ '{key}': ожидалось '{expected}', получено '{actual}'"
             self._errors.append(error_msg)
             logger.error(error_msg)
         return self
 
     def key_type(self, key: str, expected_type: Type) -> "ResponseValidator":
-        actual = self.data.get(key)
-        if actual is None:
-            error_msg = f"Ключ '{key}' отсутствует"
-            self._errors.append(error_msg)
-            logger.error(error_msg)
-        elif not isinstance(actual, expected_type):
+        actual = self._field(key)
+        if actual is _MISSING:
+            return self
+        if not isinstance(actual, expected_type) or (
+            expected_type is int and isinstance(actual, bool)
+        ):
             error_msg = (
                 f"Ключ '{key}': ожидался тип {expected_type.__name__}, "
                 f"получен {type(actual).__name__}"
@@ -139,29 +149,36 @@ class ResponseValidator:
             logger.error(error_msg)
         return self
 
-    def list_not_empty(self, key: str) -> "ResponseValidator":
-        value = self.data.get(key)
+    def _list_field(self, key: str) -> Optional[List[Any]]:
+        value = self._field(key)
+        if value is _MISSING:
+            return None
         if not isinstance(value, list):
             error_msg = f"Ключ '{key}' не является списком"
             self._errors.append(error_msg)
             logger.error(error_msg)
-        elif len(value) == 0:
+            return None
+        return value
+
+    def list_not_empty(self, key: str) -> "ResponseValidator":
+        value = self._list_field(key)
+        if value is not None and len(value) == 0:
             error_msg = f"Список '{key}' пуст"
             self._errors.append(error_msg)
             logger.error(error_msg)
         return self
 
     def list_length(self, key: str, expected_length: int) -> "ResponseValidator":
-        value = self.data.get(key)
-        if isinstance(value, list) and len(value) != expected_length:
+        value = self._list_field(key)
+        if value is not None and len(value) != expected_length:
             error_msg = f"Длина списка '{key}': ожидалась {expected_length}, получена {len(value)}"
             self._errors.append(error_msg)
             logger.error(error_msg)
         return self
 
     def list_max_length(self, key: str, max_length: int) -> "ResponseValidator":
-        value = self.data.get(key)
-        if isinstance(value, list) and len(value) > max_length:
+        value = self._list_field(key)
+        if value is not None and len(value) > max_length:
             error_msg = (
                 f"Длина списка '{key}': превышает максимум {max_length}, получена {len(value)}"
             )

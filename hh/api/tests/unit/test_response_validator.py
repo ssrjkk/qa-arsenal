@@ -148,3 +148,37 @@ class TestBrokenJson:
         assert v.data == {}
         with pytest.raises(AssertionError):
             v.raise_if_errors()
+
+
+def test_nullable_key_must_be_present():
+    assert make(json_data={"note": None}).key_equals("note", None).raise_if_errors() is None
+    with pytest.raises(AssertionError):
+        make(json_data={}).key_equals("note", None).raise_if_errors()
+
+
+@pytest.mark.parametrize("payload", [{}, {"items": "not a list"}, {"items": None}, [], 7])
+@pytest.mark.parametrize("method", ["list_length", "list_max_length"])
+def test_list_length_checks_reject_non_lists(payload, method):
+    with pytest.raises(AssertionError):
+        getattr(make(json_data=payload), method)("items", 1).raise_if_errors()
+
+
+def test_key_type_distinguishes_null_missing_and_boolean():
+    assert make(json_data={"id": None}).key_type("id", type(None)).raise_if_errors() is None
+    with pytest.raises(AssertionError):
+        make(json_data={}).key_type("id", type(None)).raise_if_errors()
+    with pytest.raises(AssertionError):
+        make(json_data={"id": True}).key_type("id", int).raise_if_errors()
+
+
+def test_key_validation_on_non_object_is_an_assertion_failure():
+    with pytest.raises(AssertionError):
+        make(json_data=[]).has_key("name").raise_if_errors()
+
+
+
+def test_root_json_null_is_not_a_missing_response():
+    response = SimpleNamespace(json=lambda: None)
+    v = ResponseValidator(response)
+    assert v.json_path("$", lambda value: value is None).raise_if_errors() is None
+    assert v.data is None
