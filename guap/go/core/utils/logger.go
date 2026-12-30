@@ -2,7 +2,10 @@ package utils
 
 import (
 	"log"
+	"mime"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -63,19 +66,48 @@ type ResponseLog struct {
 	Duration   time.Duration
 }
 
+// safeURLForLog removes credentials and parameters from a URL used for diagnostics.
+// Invalid or opaque URLs are not logged verbatim.
+func safeURLForLog(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" {
+		return "[redacted URL]"
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.ForceQuery = false
+	u.Fragment = ""
+	u.RawFragment = ""
+	return u.String()
+}
+
+func safeHeadersForLog(headers map[string]string) map[string]string {
+	result := make(map[string]string, len(headers))
+	for name, value := range headers {
+		result[name] = "[redacted]"
+		// Only keep the media type, not its potentially sensitive parameters.
+		if strings.EqualFold(name, "Content-Type") {
+			if mediaType, _, err := mime.ParseMediaType(value); err == nil {
+				result[name] = mediaType
+			}
+		}
+	}
+	return result
+}
+
 func LogRequest(req *RequestLog) {
-	Info("REQUEST: %s %s", req.Method, req.URL)
+	Info("REQUEST: %s %s", req.Method, safeURLForLog(req.URL))
 	if len(req.Headers) > 0 {
-		Debug("Request Headers: %v", req.Headers)
+		Debug("Request Headers: %v", safeHeadersForLog(req.Headers))
 	}
 	if req.Body != "" {
-		Debug("Request Body: %s", req.Body)
+		Debug("Request Body: [redacted, %d bytes]", len(req.Body))
 	}
 }
 
-func LogResponse(resp *ResponseLog, url string) {
-	Info("RESPONSE [%s]: %d (%v)", url, resp.StatusCode, resp.Duration)
+func LogResponse(resp *ResponseLog, rawURL string) {
+	Info("RESPONSE [%s]: %d (%v)", safeURLForLog(rawURL), resp.StatusCode, resp.Duration)
 	if resp.StatusCode >= 400 {
-		Error("Response Body: %s", resp.Body)
+		Error("Response Body: [redacted, %d bytes]", len(resp.Body))
 	}
 }

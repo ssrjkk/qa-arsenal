@@ -167,7 +167,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, query map[s
 		if err != nil {
 			lastErr = err
 			if attempt < c.config.MaxRetries && c.config.RetryCondition(resp, err) {
-				utils.Warn("Request failed (attempt %d/%d): %v", attempt+1, c.config.MaxRetries, err)
+				utils.Warn("Request failed (attempt %d/%d): %T", attempt+1, c.config.MaxRetries, err)
 				time.Sleep(c.config.RetryDelay * time.Duration(attempt+1))
 				continue
 			}
