@@ -150,3 +150,27 @@ def test_required_pattern_is_not_skipped_for_empty_string():
 def test_boolean_is_not_a_valid_integer_field():
     schema = Schema([FieldSchema("id", type=int)])
     assert validate_object({"id": True}, schema)
+
+
+
+@pytest.mark.parametrize("validator", [
+    ResponseValidator.validate_user_list,
+    ResponseValidator.validate_post_list,
+    ResponseValidator.validate_todo_list,
+])
+def test_list_validator_rejects_non_array(validator):
+    assert validator([]) == []
+    for invalid in ({}, "", None, 12):
+        assert validator(invalid) == [f"Expected list, got {type(invalid).__name__}"]
+
+
+def test_items_schema_requires_an_array():
+    schema = Schema([FieldSchema("items", items_schema=FieldSchema("item", type=int))])
+    assert validate_object({"items": [1, 2]}, schema) == []
+    assert validate_object({"items": {}}, schema)
+    assert validate_object({"items": "fixture"}, schema)
+
+
+def test_length_constraint_reports_error_for_unsized_value():
+    schema = Schema([FieldSchema("name", min_length=1)])
+    assert validate_object({"name": 17}, schema)

@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 from dataclasses import dataclass
 import re
 
@@ -45,13 +45,19 @@ def validate_pattern(value: str, pattern: str, field_name: str) -> None:
 
 
 def validate_length(value: Any, min_len: Optional[int], max_len: Optional[int], field_name: str) -> None:
-    if min_len is not None and len(value) < min_len:
+    if min_len is None and max_len is None:
+        return
+    try:
+        length = len(value)
+    except TypeError as exc:
+        raise ValidationError(f"Field '{field_name}': expected a value with length") from exc
+    if min_len is not None and length < min_len:
         raise ValidationError(
-            f"Field '{field_name}': length {len(value)} is less than minimum {min_len}"
+            f"Field '{field_name}': length {length} is less than minimum {min_len}"
         )
-    if max_len is not None and len(value) > max_len:
+    if max_len is not None and length > max_len:
         raise ValidationError(
-            f"Field '{field_name}': length {len(value)} exceeds maximum {max_len}"
+            f"Field '{field_name}': length {length} exceeds maximum {max_len}"
         )
 
 
@@ -74,7 +80,9 @@ def validate_field(value: Any, schema: FieldSchema, path: str) -> None:
     if schema.min_length is not None or schema.max_length is not None:
         validate_length(value, schema.min_length, schema.max_length, path)
 
-    if isinstance(value, list) and schema.items_schema is not None:
+    if schema.items_schema is not None:
+        if not isinstance(value, list):
+            raise ValidationError(f"Field '{path}': expected list, got {type(value).__name__}")
         for i, item in enumerate(value):
             validate_field(item, schema.items_schema, f"{path}[{i}]")
 
@@ -101,6 +109,15 @@ def validate_object(data: Any, schema: Schema, path: str = "") -> List[str]:
                 field_path = f"{path}.{name}" if path else str(name)
                 errors.append(f"Unexpected field '{field_path}'")
 
+    return errors
+
+
+def _validate_list(data: Any, validator: Callable[[Any], List[str]]) -> List[str]:
+    if not isinstance(data, list):
+        return [f"Expected list, got {type(data).__name__}"]
+    errors = []
+    for item in data:
+        errors.extend(validator(item))
     return errors
 
 
@@ -145,22 +162,13 @@ class ResponseValidator:
         ]))
 
     @staticmethod
-    def validate_user_list(data: List[Dict[str, Any]]) -> List[str]:
-        errors = []
-        for i, user in enumerate(data):
-            errors.extend(ResponseValidator.validate_user(user))
-        return errors
+    def validate_user_list(data: Any) -> List[str]:
+        return _validate_list(data, ResponseValidator.validate_user)
 
     @staticmethod
-    def validate_post_list(data: List[Dict[str, Any]]) -> List[str]:
-        errors = []
-        for i, post in enumerate(data):
-            errors.extend(ResponseValidator.validate_post(post))
-        return errors
+    def validate_post_list(data: Any) -> List[str]:
+        return _validate_list(data, ResponseValidator.validate_post)
 
     @staticmethod
-    def validate_todo_list(data: List[Dict[str, Any]]) -> List[str]:
-        errors = []
-        for i, todo in enumerate(data):
-            errors.extend(ResponseValidator.validate_todo(todo))
-        return errors
+    def validate_todo_list(data: Any) -> List[str]:
+        return _validate_list(data, ResponseValidator.validate_todo)
