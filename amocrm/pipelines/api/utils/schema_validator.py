@@ -157,7 +157,7 @@ JSON_SCHEMAS = {
         "required": ["_embedded"],
         "properties": {
             "_embedded": {"type": "object"},
-            " pagination": {"type": "object"},
+            "pagination": {"type": "object"},
             "page": {"type": "integer", "minimum": 1},
             "limit": {"type": "integer", "minimum": 1},
             "total": {"type": "integer", "minimum": 0},

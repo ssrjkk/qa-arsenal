@@ -45,3 +45,10 @@ class TestIsValidJson:
     def test_min_length_enforced(self):
         raw = FakeRaw(json.dumps({"id": 1, "name": ""}))
         assert SchemaValidator.is_valid_json(raw, USER_SCHEMA) is False
+
+
+@pytest.mark.parametrize("pagination,expected", [({"page": 1}, True), ("invalid", False), ([], False)])
+def test_pipeline_validates_the_actual_pagination_field(pagination, expected):
+    from pipelines.api.utils.schema_validator import validate
+
+    assert validate({"_embedded": {}, "pagination": pagination}, "pagination") is expected
