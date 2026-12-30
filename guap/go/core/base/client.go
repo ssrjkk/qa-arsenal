@@ -85,6 +85,13 @@ func WithHeaders(headers map[string]string) RequestOption {
 	}
 }
 
+// encodingErrorBody carries an encoder failure through the existing RequestOption
+// signature without changing the public API or sending an empty request.
+type encodingErrorBody struct{ err error }
+
+func (b *encodingErrorBody) Read([]byte) (int, error) { return 0, b.err }
+func (b *encodingErrorBody) Close() error             { return nil }
+
 func WithBody(body interface{}) RequestOption {
 	return func(req *http.Request) {
 		if body == nil {
@@ -95,7 +102,13 @@ func WithBody(body interface{}) RequestOption {
 			buf.WriteString(s)
 			req.Header.Set("Content-Type", "application/json")
 		} else {
-			json.NewEncoder(&buf).Encode(body)
+			if err := json.NewEncoder(&buf).Encode(body); err != nil {
+				bodyErr := fmt.Errorf("failed to encode request body: %w", err)
+				req.Body = &encodingErrorBody{err: bodyErr}
+				req.ContentLength = 0
+				req.GetBody = func() (io.ReadCloser, error) { return nil, bodyErr }
+				return
+			}
 			req.Header.Set("Content-Type", "application/json")
 		}
 		payload := buf.Bytes()
@@ -142,6 +155,9 @@ func (c *Client) doRequest(ctx context.Context, method, path string, query map[s
 
 	for _, opt := range opts {
 		opt(req)
+	}
+	if bodyErr, ok := req.Body.(*encodingErrorBody); ok {
+		return nil, bodyErr.err
 	}
 
 	headers := make(map[string]string)

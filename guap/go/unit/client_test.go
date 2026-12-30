@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -180,5 +182,24 @@ func TestClientReplaysBodyOnRetry(t *testing.T) {
 	}
 	if len(bodies) != 2 || bodies[0] != "hello" || bodies[1] != "hello" {
 		t.Fatalf("request body not replayed: %q", bodies)
+	}
+}
+
+func TestClientRejectsUnsupportedJSONBeforeRequest(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	client := newFastClient(srv.URL)
+	if _, err := client.Post(context.Background(), "/fixture", math.NaN()); err == nil {
+		t.Error("unsupported JSON value was not rejected")
+	}
+	if _, err := client.Get(context.Background(), "/fixture", nil, base.WithBody(make(chan int))); err == nil {
+		t.Error("unsupported WithBody value was not rejected")
+	}
+	if got := calls.Load(); got != 0 {
+		t.Errorf("unsupported bodies reached the HTTP server: %d", got)
 	}
 }
