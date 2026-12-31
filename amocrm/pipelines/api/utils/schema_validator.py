@@ -168,8 +168,9 @@ JSON_SCHEMAS = {
 
 def validate(data: dict, schema_name: str) -> bool:
     schema = JSON_SCHEMAS.get(schema_name)
-    if not schema:
-        return True
+    if schema is None:
+        # A misspelled or unregistered schema cannot certify a payload.
+        return False
     try:
         jsonschema_validate(instance=data, schema=schema)
         return True

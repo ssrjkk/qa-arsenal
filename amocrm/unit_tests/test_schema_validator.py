@@ -52,3 +52,21 @@ def test_pipeline_validates_the_actual_pagination_field(pagination, expected):
     from pipelines.api.utils.schema_validator import validate
 
     assert validate({"_embedded": {}, "pagination": pagination}, "pagination") is expected
+
+
+@pytest.mark.parametrize(
+    "schema_name,payload,expected",
+    [
+        ("contact", {"id": 1, "name": "fixture"}, True),
+        ("contact", {}, False),
+        ("contatc", {}, False),
+        ("", {"id": 1, "name": "fixture"}, False),
+    ],
+)
+def test_pipeline_requires_a_known_schema(schema_name, payload, expected):
+    from types import SimpleNamespace
+
+    from pipelines.api.utils.schema_validator import validate, validate_response
+
+    assert validate(payload, schema_name) is expected
+    assert validate_response(SimpleNamespace(json=lambda: payload), schema_name) is expected
