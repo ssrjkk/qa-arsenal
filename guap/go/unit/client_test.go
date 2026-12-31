@@ -3,9 +3,12 @@ package unit
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -148,5 +151,68 @@ func TestValidateRange(t *testing.T) {
 	}
 	if err := base.ValidateRange("abcde", "name", 3, 10); err != nil {
 		t.Fatalf("in range should pass: %v", err)
+	}
+}
+func TestClientRejectsMalformedURLWithoutPanicking(t *testing.T) {
+	client := newFastClient("http://[invalid")
+	if _, err := client.Get(context.Background(), "/items", nil); err == nil {
+		t.Fatal("malformed URL unexpectedly accepted")
+	}
+}
+
+func TestClientReplaysBodyOnRetry(t *testing.T) {
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read body: %v", err)
+		}
+		bodies = append(bodies, string(body))
+		if len(bodies) == 1 {
+			w.WriteHeader(500)
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	client := newFastClient(srv.URL)
+	resp, err := client.Post(context.Background(), "/retry", "hello")
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("retry failed: %+v, %v", resp, err)
+	}
+	if len(bodies) != 2 || bodies[0] != "hello" || bodies[1] != "hello" {
+		t.Fatalf("request body not replayed: %q", bodies)
+	}
+}
+
+func TestClientRejectsUnsupportedJSONBeforeRequest(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	client := newFastClient(srv.URL)
+	if _, err := client.Post(context.Background(), "/fixture", math.NaN()); err == nil {
+		t.Error("unsupported JSON value was not rejected")
+	}
+	if _, err := client.Get(context.Background(), "/fixture", nil, base.WithBody(make(chan int))); err == nil {
+		t.Error("unsupported WithBody value was not rejected")
+	}
+	if got := calls.Load(); got != 0 {
+		t.Errorf("unsupported bodies reached the HTTP server: %d", got)
+	}
+}
+func TestClientRejectsNegativeRetryCount(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	client := base.NewClient(base.Config{BaseURL: srv.URL, MaxRetries: -1})
+	resp, err := client.Get(context.Background(), "/fixture", nil)
+	if err == nil || resp != nil || calls.Load() != 0 {
+		t.Fatalf("negative retry configuration must fail without sending: response=%v, error=%v, calls=%d", resp, err, calls.Load())
 	}
 }

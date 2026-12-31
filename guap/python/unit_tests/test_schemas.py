@@ -35,8 +35,10 @@ class TestValidatePattern:
         with pytest.raises(ValidationError):
             validate_pattern("not-an-email", r"^[\w\.-]+@[\w\.-]+\.\w+$", "email")
 
-    def test_empty_value_skips_check(self):
-        validate_pattern("", r"^.+$", "name")
+    def test_empty_value_is_checked_against_pattern(self):
+        with pytest.raises(ValidationError):
+            validate_pattern("", r"^.+$", "name")
+        validate_pattern("", r"^$", "name")
 
 
 class TestValidateLength:
@@ -53,12 +55,14 @@ class TestValidateLength:
 
 
 class TestValidateField:
-    def test_required_missing_raises(self):
+    def test_required_nonnullable_none_raises(self):
         with pytest.raises(ValidationError):
             validate_field(None, FieldSchema("id", required=True), "id")
 
-    def test_optional_none_passes(self):
-        validate_field(None, FieldSchema("note", required=False), "note")
+    def test_nullable_none_passes(self):
+        validate_field(None, FieldSchema("note", required=False, nullable=True), "note")
+        with pytest.raises(ValidationError, match="not nullable"):
+            validate_field(None, FieldSchema("note", required=False), "note")
 
     def test_items_schema_applies_to_lists(self):
         schema = FieldSchema("items", items_schema=FieldSchema("n", type=int))
@@ -111,4 +115,62 @@ class TestResponseValidator:
             {"id": 1, "name": "a", "username": "a", "email": "a@b.c", "phone": "", "website": ""},
             {"id": 2, "name": "", "username": "", "email": "", "phone": "", "website": ""},
         ]
-        assert len(ResponseValidator.validate_user_list(users)) == 2
+        errors = ResponseValidator.validate_user_list(users)
+        assert len(errors) == 3
+        assert all(
+            any(field in error for error in errors)
+            for field in ("'name'", "'username'", "'email'")
+        )
+
+def test_schema_distinguishes_missing_and_explicit_null():
+    schema = Schema([
+        FieldSchema("required_nullable", required=True, nullable=True, type=str),
+        FieldSchema("optional_nonnull", required=False, nullable=False, type=str),
+    ])
+    assert validate_object({"required_nullable": None}, schema) == []
+    assert any("required_nullable" in error for error in validate_object({}, schema))
+    assert any("optional_nonnull" in error for error in validate_object(
+        {"required_nullable": None, "optional_nonnull": None}, schema
+    ))
+
+
+def test_closed_object_rejects_undeclared_keys():
+    schema = Schema([FieldSchema("id", type=int)], allow_extra_fields=False)
+    assert validate_object({"id": 1}, schema) == []
+    assert any("unexpected" in error for error in validate_object(
+        {"id": 1, "unexpected": "fixture"}, schema
+    ))
+
+
+def test_required_pattern_is_not_skipped_for_empty_string():
+    schema = Schema([FieldSchema("name", type=str, pattern=r"^.+$")])
+    assert validate_object({"name": ""}, schema)
+
+
+def test_boolean_is_not_a_valid_integer_field():
+    schema = Schema([FieldSchema("id", type=int)])
+    assert validate_object({"id": True}, schema)
+
+
+
+@pytest.mark.parametrize("validator", [
+    ResponseValidator.validate_user_list,
+    ResponseValidator.validate_post_list,
+    ResponseValidator.validate_todo_list,
+])
+def test_list_validator_rejects_non_array(validator):
+    assert validator([]) == []
+    for invalid in ({}, "", None, 12):
+        assert validator(invalid) == [f"Expected list, got {type(invalid).__name__}"]
+
+
+def test_items_schema_requires_an_array():
+    schema = Schema([FieldSchema("items", items_schema=FieldSchema("item", type=int))])
+    assert validate_object({"items": [1, 2]}, schema) == []
+    assert validate_object({"items": {}}, schema)
+    assert validate_object({"items": "fixture"}, schema)
+
+
+def test_length_constraint_reports_error_for_unsized_value():
+    schema = Schema([FieldSchema("name", min_length=1)])
+    assert validate_object({"name": 17}, schema)

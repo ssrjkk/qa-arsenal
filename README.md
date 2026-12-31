@@ -45,7 +45,7 @@ Each target still lives in its own self-contained directory (own dependencies, f
 Docker files), so it can be developed and run independently. The monorepo only adds shared
 value on top:
 
-- **One CI pipeline** — every target is checked on each push/PR (`.github/workflows/ci.yml`).
+- **One CI pipeline** — every target is checked on pushes to main and on pull requests (`.github/workflows/ci.yml`).
 - **One review surface** — cross-cutting changes land in a single pull request.
 - **One set of conventions** — root `Makefile`, `.gitignore`, `.gitattributes`, license.
 - **One place to discover** — the whole QA portfolio is visible from a single README.
