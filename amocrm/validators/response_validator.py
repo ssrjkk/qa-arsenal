@@ -70,15 +70,22 @@ class ResponseValidator:
         return self
 
     def data_count(self, min_count: int = 0) -> "ResponseValidator":
-        """Assert data array has minimum count."""
-        data = (
-            self.json.get("data")
-            or self.json.get("users")
-            or self.json.get("contacts")
-            or self.json.get("companies")
-            or self.json.get("deals")
-            or []
-        )
+        """Assert the first present recognized array has the minimum count."""
+        payload = self.json
+        if not isinstance(payload, dict):
+            self._errors.append("Data count requires a JSON object")
+            return self
+        for key in ("data", "users", "contacts", "companies", "deals"):
+            if key in payload:
+                data = payload[key]
+                break
+        else:
+            self._errors.append("Data array is missing")
+            return self
+        # Empty lists are real results, not a reason to count another field.
+        if not isinstance(data, list):
+            self._errors.append(f"Data field '{key}' must be an array")
+            return self
         if len(data) < min_count:
             self._errors.append(f"Data count {len(data)} < {min_count}")
         return self
